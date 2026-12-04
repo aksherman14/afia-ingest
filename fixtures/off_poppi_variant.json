@@ -1,0 +1,23 @@
+{
+  "status": 1,
+  "product": {
+    "code": "850027880013",
+    "product_name": "Raspberry Rose prebiotic soda (FIXTURE)",
+    "brands": "poppi",
+    "quantity": "12 fl oz",
+    "countries_tags": [
+      "en:united-states"
+    ],
+    "lang": "en",
+    "ingredients_text_en": "Carbonated Water, Organic Apple Cider Vinegar, Raspberry Juice Concentrate, Organic Cane Sugar, Rose Extract, Natural Flavors, Organic Stevia.",
+    "allergens_tags": [],
+    "traces_tags": [],
+    "additives_tags": [],
+    "labels_tags": [],
+    "categories_tags": [
+      "en:beverages"
+    ],
+    "rev": 1,
+    "image_ingredients_url": null
+  }
+}

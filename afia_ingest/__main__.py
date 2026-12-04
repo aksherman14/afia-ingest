@@ -1,0 +1,162 @@
+"""afia-ingest command line.
+
+  python -m afia_ingest migrate                 # schema + source registry
+  python -m afia_ingest run [--concurrency 8]   # workers + scheduler, runs until stopped
+  python -m afia_ingest run --no-scheduler --kinds fda.enforcement,fsis.recalls
+  python -m afia_ingest schedule                # enqueue due periodic jobs once
+  python -m afia_ingest enqueue off.product '{"barcode":"00850027880003"}' --priority gap
+  python -m afia_ingest drain [--fixtures]      # run until queue empty (staging)
+  python -m afia_ingest status                  # freshness, queues, coverage, review backlog
+  python -m afia_ingest lookup <gtin|isbn|ndc>  # show stored record + evidence
+  python -m afia_ingest import <type> <file>    # halal-cert | decision | statement | review | age | note
+                                                # | plu-csv | oid-csv | pdp-csv | pur-csv | trace | finding
+  python -m afia_ingest retry-dead [kind]
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import logging
+import sys
+
+from . import queue, store
+from .config import settings
+from .db import connect, migrate
+from .sources import seed_sources
+
+
+def cmd_status(conn):
+    def show(title, rows):
+        print(f"\n== {title}")
+        for r in rows:
+            print("  " + " | ".join(f"{k}={v}" for k, v in r.items()))
+    show("source freshness", conn.execute(
+        "SELECT source_id, scope, last_success_at, age, items_last_run, left(last_error,80) AS err FROM v_source_freshness WHERE scope IS NOT NULL ORDER BY source_id"))
+    show("queues", conn.execute("SELECT * FROM v_queue_health ORDER BY kind, status"))
+    show("catalog coverage", conn.execute("SELECT * FROM v_catalog_coverage"))
+    show("notices", conn.execute(
+        "SELECT authority, notice_type, count(*) n, count(*) FILTER (WHERE is_open) open FROM notices GROUP BY 1,2"))
+    show("exact-match rate (notice items)", conn.execute(
+        """SELECT count(*) items, count(*) FILTER (WHERE EXISTS (SELECT 1 FROM notice_product_links l WHERE l.affected_item_id=i.id)) linked
+             FROM notice_affected_items i"""))
+    show("open research gaps", conn.execute(
+        "SELECT split_part(field, ':', 1) AS field, count(*) FROM research_gaps WHERE status='open' GROUP BY 1"))
+    show("review queue", conn.execute("SELECT item_type, count(*) FROM review_queue WHERE status='open' GROUP BY 1"))
+    show("dead letters", conn.execute(
+        "SELECT kind, count(*), max(left(last_error,100)) AS sample FROM jobs WHERE status='dead' GROUP BY 1"))
+    show("AI spend today", conn.execute("SELECT COALESCE(sum(usd_estimate),0) AS usd FROM model_usage WHERE day=current_date"))
+
+
+def cmd_lookup(conn, ident):
+    from .identifiers import InvalidIdentifier, normalize_gtin, normalize_isbn, normalize_ndc, normalize_plu
+    cands = []
+    for scheme, fn in (("isbn13", normalize_isbn), ("gtin", normalize_gtin), ("plu", normalize_plu)):
+        try:
+            cands.append((scheme, fn(ident)))
+        except InvalidIdentifier:
+            pass
+    try:
+        cands.append(normalize_ndc(ident))
+    except InvalidIdentifier:
+        pass
+    for scheme, value in cands:
+        pid = store.find_product(conn, scheme, value)
+        if pid:
+            rec = conn.execute("SELECT * FROM v_product_current WHERE id=%s", (pid,)).fetchone()
+            out = {"product": rec,
+                   "allergens": conn.execute("""SELECT a.statement_kind, a.original_text, a.statement_text FROM allergen_statements a
+                       JOIN formulations f ON f.id=a.formulation_id WHERE f.product_id=%s AND f.is_current""", (pid,)).fetchall(),
+                   "halal_evidence": conn.execute("SELECT * FROM v_halal_evidence WHERE product_id=%s AND origin_status IS NOT NULL", (pid,)).fetchall(),
+                   "notices": conn.execute("""SELECT n.authority, n.official_id, n.status, n.reason, l.lot_constraints, l.verification_state
+                       FROM notice_product_links l JOIN notices n ON n.id=l.notice_id WHERE l.product_id=%s""", (pid,)).fetchall(),
+                   "label_claims": conn.execute("SELECT claim_type, label_wording, label_category, certification_id FROM label_claims WHERE product_id=%s", (pid,)).fetchall(),
+                   "claims": conn.execute("SELECT field, left(original_value,120) v, source_id, verification_state FROM claims WHERE subject_id=%s", (pid,)).fetchall(),
+                   "gaps": conn.execute("SELECT field, status, attempts, next_retry_at FROM research_gaps WHERE product_id=%s", (pid,)).fetchall()}
+            print(json.dumps(out, indent=2, default=str))
+            return
+    print("not found:", cands)
+
+
+def cmd_import(conn, typ, path):
+    from .adapters import imports, produce
+    fx = settings.env != "production" and "fixture" in path
+    if typ.endswith("-csv"):
+        rows = list(csv.DictReader(open(path, encoding="utf-8-sig")))
+        fn = {"plu-csv": lambda r: produce.ingest_plu_row(conn, r, is_fixture=fx),
+              "oid-csv": lambda r: produce.ingest_oid_row(conn, r, is_fixture=fx),
+              "pdp-csv": lambda r: produce.ingest_pdp_result(conn, r, is_fixture=fx),
+              "pur-csv": lambda r: produce.ingest_pur_record(conn, r, is_fixture=fx)}[typ]
+        for r in rows:
+            fn(r)
+        print(f"imported {len(rows)} rows")
+        return
+    items = json.load(open(path))
+    items = items if isinstance(items, list) else [items]
+    fn = {"halal-cert": lambda d: imports.import_halal_certificate(conn, d, is_fixture=fx),
+          "decision": lambda d: imports.import_reviewer_decision(conn, d),
+          "statement": lambda d: imports.import_manufacturer_statement(conn, d),
+          "review": lambda d: imports.import_book_review(conn, d),
+          "age": lambda d: imports.import_age_guidance(conn, d),
+          "note": lambda d: imports.import_content_note(conn, d),
+          "trace": lambda d: produce.ingest_traceability(conn, d, source_id=d.get("source_id", "manufacturer_web"), is_fixture=fx),
+          "finding": lambda d: produce.store_health_finding(conn, d)}[typ]
+    for d in items:
+        with conn.transaction():
+            fn(d)
+    print(f"imported {len(items)} records")
+
+
+def main(argv=None):
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    ap = argparse.ArgumentParser(prog="afia_ingest")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("migrate")
+    r = sub.add_parser("run")
+    r.add_argument("--concurrency", type=int, default=settings.worker_concurrency)
+    r.add_argument("--kinds")
+    r.add_argument("--no-scheduler", action="store_true")
+    sub.add_parser("schedule")
+    e = sub.add_parser("enqueue")
+    e.add_argument("kind"); e.add_argument("payload", nargs="?", default="{}")
+    e.add_argument("--priority", default="gap"); e.add_argument("--key")
+    d = sub.add_parser("drain")
+    d.add_argument("--fixtures", action="store_true"); d.add_argument("--kinds")
+    sub.add_parser("status")
+    lk = sub.add_parser("lookup"); lk.add_argument("ident")
+    im = sub.add_parser("import"); im.add_argument("type"); im.add_argument("file")
+    rd = sub.add_parser("retry-dead"); rd.add_argument("kind", nargs="?")
+    a = ap.parse_args(argv)
+
+    conn = connect()
+    if a.cmd == "migrate":
+        print("applied:", migrate(conn)); seed_sources(conn); print("sources seeded")
+    elif a.cmd == "run":
+        from .workers import Runtime
+        Runtime(a.concurrency, a.kinds.split(",") if a.kinds else None, not a.no_scheduler).run()
+    elif a.cmd == "schedule":
+        from .workers import schedule_once
+        print("enqueued:", schedule_once(conn))
+    elif a.cmd == "enqueue":
+        payload = json.loads(a.payload)
+        key = a.key or f"{a.kind}:{json.dumps(payload, sort_keys=True)}"
+        print(queue.enqueue(conn, a.kind, key, payload, priority=a.priority))
+    elif a.cmd == "drain":
+        from .workers import drain
+        factory = None
+        if a.fixtures:
+            from .fixtures import FixtureFetcher
+            factory = FixtureFetcher().ctx
+        print(drain(conn, ctx_factory=factory, kinds=a.kinds.split(",") if a.kinds else None))
+    elif a.cmd == "status":
+        cmd_status(conn)
+    elif a.cmd == "lookup":
+        cmd_lookup(conn, a.ident)
+    elif a.cmd == "import":
+        cmd_import(conn, a.type, a.file)
+    elif a.cmd == "retry-dead":
+        print("requeued:", queue.retry_dead(conn, a.kind))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

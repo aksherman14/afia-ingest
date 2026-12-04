@@ -1,0 +1,29 @@
+{
+  "key": "/books/OL2FIXM",
+  "title": "The Fixture Garden (Abridged Edition for Young Readers)",
+  "publishers": [
+    "Fixture Junior"
+  ],
+  "publish_date": "2021",
+  "number_of_pages": 96,
+  "physical_format": "Paperback",
+  "edition_name": "Abridged",
+  "languages": [
+    {
+      "key": "/languages/eng"
+    }
+  ],
+  "works": [
+    {
+      "key": "/works/OL1FIXW"
+    }
+  ],
+  "authors": [
+    {
+      "key": "/authors/OL1FIXA"
+    }
+  ],
+  "isbn_13": [
+    "9780000000026"
+  ]
+}

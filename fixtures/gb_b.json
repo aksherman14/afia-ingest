@@ -1,0 +1,17 @@
+{
+  "totalItems": 1,
+  "items": [
+    {
+      "id": "fixGBwrong",
+      "volumeInfo": {
+        "title": "Some Other Book",
+        "industryIdentifiers": [
+          {
+            "type": "ISBN_13",
+            "identifier": "9781111111113"
+          }
+        ]
+      }
+    }
+  ]
+}

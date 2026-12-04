@@ -1,0 +1,50 @@
+{
+  "count": 1,
+  "page": 1,
+  "page_size": 100,
+  "products": [
+    {
+      "code": "040000000020",
+      "product_name": "Sour Bites (FIXTURE)",
+      "brands": "Fixture Candy Co",
+      "quantity": "4 oz",
+      "countries_tags": [
+        "en:united-states"
+      ],
+      "lang": "en",
+      "ingredients_text_en": "Sugar, Glucose Syrup, Beef Gelatin, Malic Acid.",
+      "allergens_tags": [],
+      "traces_tags": [],
+      "additives_tags": [],
+      "labels_tags": [],
+      "categories_tags": [
+        "en:candies"
+      ],
+      "rev": 1,
+      "image_ingredients_url": null
+    },
+    {
+      "code": "040000000037",
+      "product_name": "Organic Fruit Snacks (FIXTURE)",
+      "brands": "Fixture Farms",
+      "quantity": "0.8 oz",
+      "countries_tags": [
+        "en:united-states"
+      ],
+      "lang": "en",
+      "ingredients_text_en": "Organic Tapioca Syrup, Organic Cane Sugar, Pectin, Citric Acid.",
+      "allergens_tags": [],
+      "traces_tags": [],
+      "additives_tags": [],
+      "labels_tags": [
+        "en:organic",
+        "en:usda-organic"
+      ],
+      "categories_tags": [
+        "en:candies"
+      ],
+      "rev": 1,
+      "image_ingredients_url": null
+    }
+  ]
+}

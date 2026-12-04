@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document xmlns="urn:hl7-org:v3">
+  <id root="fixture-doc-1"/>
+  <code code="34390-5" codeSystem="2.16.840.1.113883.6.1" displayName="HUMAN OTC DRUG LABEL"/>
+  <effectiveTime value="20260115"/>
+  <setId root="00000000-fixt-ure0-0000-000000000001"/>
+  <versionNumber value="3"/>
+  <author><assignedEntity><representedOrganization><name>Fixture Pharma Inc</name></representedOrganization></assignedEntity></author>
+  <component><structuredBody><component><section><subject>
+    <manufacturedProduct>
+      <manufacturedProduct>
+        <code code="55500-111" codeSystem="2.16.840.1.113883.6.69"/>
+        <name>Fixture Pain Relief (FIXTURE)</name>
+        <formCode code="C42998" displayName="TABLET, FILM COATED"/>
+        <ingredient classCode="ACTIB">
+          <quantity><numerator value="500" unit="mg"/><denominator value="1" unit="1"/></quantity>
+          <ingredientSubstance><code code="362O9ITL9D" codeSystem="2.16.840.1.113883.4.9"/><name>ACETAMINOPHEN</name></ingredientSubstance>
+        </ingredient>
+        <ingredient classCode="IACT"><ingredientSubstance><code code="2G86QN327L"/><name>GELATIN</name></ingredientSubstance></ingredient>
+        <ingredient classCode="IACT"><ingredientSubstance><code code="70097M6I30"/><name>MAGNESIUM STEARATE</name></ingredientSubstance></ingredient>
+        <ingredient classCode="IACT"><ingredientSubstance><code code="OP1R32D61U"/><name>MICROCRYSTALLINE CELLULOSE</name></ingredientSubstance></ingredient>
+        <ingredient classCode="IACT"><ingredientSubstance><code code="15FIX2R3TM"/><name>TITANIUM DIOXIDE</name></ingredientSubstance></ingredient>
+        <asContent><quantity><numerator value="100" unit="1"/></quantity>
+          <containerPackagedProduct><code code="55500-111-14" codeSystem="2.16.840.1.113883.6.69"/><formCode displayName="BOTTLE"/></containerPackagedProduct>
+        </asContent>
+        <asContent><quantity><numerator value="24" unit="1"/></quantity>
+          <containerPackagedProduct><code code="55500-111-24" codeSystem="2.16.840.1.113883.6.69"/><formCode displayName="BOTTLE"/></containerPackagedProduct>
+        </asContent>
+      </manufacturedProduct>
+    </manufacturedProduct>
+  </subject></section></component></structuredBody></component>
+</document>

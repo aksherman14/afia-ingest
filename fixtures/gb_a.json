@@ -1,0 +1,28 @@
+{
+  "totalItems": 1,
+  "items": [
+    {
+      "id": "fixGBa",
+      "volumeInfo": {
+        "title": "The Fixture Garden",
+        "authors": [
+          "Fixture Author"
+        ],
+        "publisher": "Fixture Press",
+        "publishedDate": "2019",
+        "pageCount": 212,
+        "maturityRating": "NOT_MATURE",
+        "averageRating": 4,
+        "ratingsCount": 12,
+        "language": "en",
+        "industryIdentifiers": [
+          {
+            "type": "ISBN_13",
+            "identifier": "9780000000019"
+          }
+        ],
+        "infoLink": "https://books.google.com/books?id=fixGBa"
+      }
+    }
+  ]
+}

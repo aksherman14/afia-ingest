@@ -1,0 +1,38 @@
+[
+  {
+    "RecallID": 99001,
+    "RecallNumber": "27001",
+    "RecallDate": "2026-11-18T00:00:00",
+    "Title": "Fixture Kids Water Bottles Recalled (FIXTURE)",
+    "URL": "https://www.cpsc.gov/Recalls/2027/fixture",
+    "LastPublishDate": "2026-11-18T00:00:00",
+    "Description": "Lid can detach (FIXTURE).",
+    "Products": [
+      {
+        "Name": "Fixture Kids Water Bottle 12 oz",
+        "Description": "Blue and pink",
+        "Model": "Model FX-12"
+      }
+    ],
+    "Manufacturers": [
+      {
+        "Name": "Fixture Housewares"
+      }
+    ],
+    "Hazards": [
+      {
+        "Name": "Choking hazard (FIXTURE)."
+      }
+    ],
+    "Remedies": [
+      {
+        "Name": "Refund"
+      }
+    ],
+    "ProductUPCs": [
+      {
+        "UPC": "070000000027"
+      }
+    ]
+  }
+]

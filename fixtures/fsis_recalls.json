@@ -1,0 +1,35 @@
+[
+  {
+    "field_title": "Fixture Meats Recalls Chicken Sausage (FIXTURE)",
+    "field_recall_number": "099-2026",
+    "field_recall_date": "2026-11-20",
+    "field_recall_type": "Active Recall",
+    "field_recall_classification": "Class I",
+    "field_recall_reason": "Misbranding, Unreported Allergens",
+    "field_risk_level": "High - Class I",
+    "field_establishment": "Fixture Meats LLC",
+    "field_states": "Nationwide",
+    "field_product_items": "<ul><li>12-oz. packages of \u201cFixture Chicken Sausage\u201d with use-by date 12/15/2026 and lot code 3301 (FIXTURE)</li></ul>",
+    "field_summary": "<p>Consumers who have purchased these products are urged not to consume them. These products should be thrown away or returned to the place of purchase.</p>",
+    "field_recall_url": "https://www.fsis.usda.gov/recalls-alerts/fixture-099-2026",
+    "langcode": "en",
+    "field_last_modified_date": "2026-11-21"
+  },
+  {
+    "field_title": "Fixture Meats Recalls Chicken Sausage (FIXTURE, es)",
+    "field_recall_number": "099-2026",
+    "langcode": "es"
+  },
+  {
+    "field_title": "Public Health Alert for Fixture Beef Jerky (FIXTURE)",
+    "field_recall_number": "PHA-11222026-01",
+    "field_recall_date": "2026-11-22",
+    "field_recall_type": "Public Health Alert",
+    "field_recall_reason": "Produced Without Benefit of Inspection",
+    "field_establishment": "Fixture Jerky Co",
+    "field_product_items": "3-oz. bags of \u201cFixture Beef Jerky Original\u201d (FIXTURE)",
+    "field_summary": "",
+    "field_recall_url": "https://www.fsis.usda.gov/recalls-alerts/fixture-pha",
+    "langcode": "en"
+  }
+]

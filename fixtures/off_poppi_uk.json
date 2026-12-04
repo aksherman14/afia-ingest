@@ -1,0 +1,23 @@
+{
+  "status": 1,
+  "product": {
+    "code": "5060000000016",
+    "product_name": "Strawberry Lemon prebiotic soda (FIXTURE, UK)",
+    "brands": "poppi",
+    "quantity": "330 ml",
+    "countries_tags": [
+      "en:united-kingdom"
+    ],
+    "lang": "en",
+    "ingredients_text_en": "Sparkling Water, Apple Cider Vinegar (3%), Strawberry Juice from Concentrate, Sugar, Natural Flavourings, Steviol Glycosides.",
+    "allergens_tags": [],
+    "traces_tags": [],
+    "additives_tags": [],
+    "labels_tags": [],
+    "categories_tags": [
+      "en:beverages"
+    ],
+    "rev": 1,
+    "image_ingredients_url": null
+  }
+}

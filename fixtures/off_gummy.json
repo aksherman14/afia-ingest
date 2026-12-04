@@ -1,0 +1,30 @@
+{
+  "status": 1,
+  "product": {
+    "code": "081000000016",
+    "product_name": "Fruit Gummies (FIXTURE)",
+    "brands": "Fixture Candy Co",
+    "quantity": "5 oz",
+    "countries_tags": [
+      "en:united-states"
+    ],
+    "lang": "en",
+    "ingredients_text_en": "Corn Syrup, Sugar, Gelatin, Citric Acid, Natural Flavors, Pectin, Carnauba Wax, Red 40. Contains: Milk. May contain peanuts and tree nuts.",
+    "allergens_tags": [
+      "en:milk"
+    ],
+    "traces_tags": [
+      "en:peanuts",
+      "en:nuts"
+    ],
+    "additives_tags": [],
+    "labels_tags": [
+      "en:halal"
+    ],
+    "categories_tags": [
+      "en:candies"
+    ],
+    "rev": 1,
+    "image_ingredients_url": null
+  }
+}

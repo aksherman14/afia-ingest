@@ -1,0 +1,32 @@
+{
+  "meta": {
+    "results": {
+      "skip": 0,
+      "limit": 100,
+      "total": 1
+    }
+  },
+  "results": [
+    {
+      "recall_number": "D-0001-2027",
+      "status": "Ongoing",
+      "classification": "Class II",
+      "product_type": "Drugs",
+      "recalling_firm": "Fixture Pharma Inc",
+      "product_description": "Fixture Pain Relief (acetaminophen) 500 mg caplets, 100 count bottle (FIXTURE)",
+      "code_info": "Lot #: FX2401, Exp 12/2027",
+      "reason_for_recall": "Failed dissolution specification (FIXTURE).",
+      "distribution_pattern": "Nationwide",
+      "recall_initiation_date": "20261105",
+      "report_date": "20261126",
+      "openfda": {
+        "package_ndc": [
+          "55500-111-14"
+        ],
+        "product_ndc": [
+          "55500-111"
+        ]
+      }
+    }
+  ]
+}

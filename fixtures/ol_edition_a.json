@@ -1,0 +1,28 @@
+{
+  "key": "/books/OL1FIXM",
+  "title": "The Fixture Garden",
+  "publishers": [
+    "Fixture Press"
+  ],
+  "publish_date": "2019",
+  "number_of_pages": 212,
+  "physical_format": "Hardcover",
+  "languages": [
+    {
+      "key": "/languages/eng"
+    }
+  ],
+  "works": [
+    {
+      "key": "/works/OL1FIXW"
+    }
+  ],
+  "authors": [
+    {
+      "key": "/authors/OL1FIXA"
+    }
+  ],
+  "isbn_13": [
+    "9780000000019"
+  ]
+}

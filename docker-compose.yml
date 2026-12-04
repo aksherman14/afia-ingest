@@ -1,0 +1,31 @@
+# Staging / single-host deployment. Scale workers with:
+#   docker compose up -d --scale worker=3
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: afia
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-afia}
+      POSTGRES_DB: afia
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U afia"]
+      interval: 5s
+    restart: unless-stopped
+  worker:
+    build: .
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      DATABASE_URL: postgresql://afia:${POSTGRES_PASSWORD:-afia}@db:5432/afia
+      AFIA_ENV: ${AFIA_ENV:-staging}
+      AFIA_CONTACT: ${AFIA_CONTACT:-Afia Marketplace ingestion (ops@afiaon.com)}
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-6}
+      OPENFDA_API_KEY: ${OPENFDA_API_KEY:-}
+      FDC_API_KEY: ${FDC_API_KEY:-}
+      GOOGLE_BOOKS_API_KEY: ${GOOGLE_BOOKS_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      AI_DAILY_BUDGET_USD: ${AI_DAILY_BUDGET_USD:-5}
+    restart: unless-stopped
+volumes:
+  pgdata:

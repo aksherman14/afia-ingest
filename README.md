@@ -1,0 +1,103 @@
+# Afia product research & ingestion
+
+Continuously running background workers that find product information, verify
+exactly which product, edition, formulation, package, farm or lot it belongs to,
+and store it in Postgres with its evidence. The scanner reads from this database.
+Scanner code, APIs, UI and customer-facing logic are out of scope.
+
+Agents store evidence only. They never issue halal rulings, additive or health
+scores, medical advice, book ratings or recommended ages. Afia reviewer decisions
+are imported, attributed records.
+
+## Layout
+
+```
+afia_ingest/
+  migrations/001_core.sql   schema (evidence ledger, products, formulations, notices, produce, books, jobs)
+  migrations/002_views.sql  read views: v_product_current, v_halal_evidence, v_formulation_additives,
+                            v_source_freshness, v_queue_health, v_catalog_coverage
+  identifiers.py            GTIN/UPC/EAN (+UPC-E, check digits), ISBN-10/13, NDC layouts, PLU
+  ingredients.py            label parser: order, nesting, %, declared origin/alcohol, Contains / May contain
+  store.py                  idempotent writes, advisory locks, versioned formulations, claims, gaps, review
+  queue.py                  Postgres job queue: SKIP LOCKED, leases, backoff, dead letters
+  workers.py                scheduler (periodic jobs, gap sweep, discovery planning) + threaded runtime
+  adapters/
+    openfoodfacts.py        OFF / Open Beauty Facts / Open Products Facts: barcode, US delta exports, discovery
+    notices.py              openFDA enforcement (food/drug/device), USDA FSIS, CPSC; exact-ID linking with lots
+    dailymed.py             SPL labels: package NDCs, active/inactive ingredients, strength, form, drug UPC
+    fdc.py                  USDA FoodData Central branded foods (needs FDC_API_KEY)
+    books.py                Open Library + Google Books: editions, works, ratings, maturity rating
+    produce.py              PLU, traceability, USDA Organic Integrity DB, PDP residue, CDPR PUR, EPA findings
+    imports.py              halal certificates, reviewer decisions, manufacturer statements, book reviews/age/notes
+    ai.py                   optional model extraction (page text validated verbatim; OCR always reviewed)
+fixtures/                   clearly marked test data (all names end in "(FIXTURE)")
+tests/                      28 tests covering every required database outcome
+```
+
+## Run
+
+```bash
+# Local / staging
+export DATABASE_URL=postgresql://afia:afia@localhost:5432/afia_staging
+python -m afia_ingest migrate                 # schema + source registry (idempotent)
+python -m afia_ingest run --concurrency 6     # workers + scheduler; runs until SIGTERM
+python -m afia_ingest status                  # freshness, queues, coverage, gaps, review, dead letters
+python -m afia_ingest lookup 850027880006     # any GTIN / ISBN / NDC / PLU
+
+# Docker (single host)
+cp .env.example .env && docker compose up -d --build
+docker compose up -d --scale worker=3          # more replicas; all share one per-source rate budget
+docker compose exec worker python -m afia_ingest status
+
+# Staging with fixtures (never production: refused when AFIA_ENV=production)
+python -m afia_ingest schedule && python -m afia_ingest drain --fixtures
+python -m afia_ingest import oid-csv fixtures/oid.csv
+
+# Tests (use a separate *_test database; the suite resets its schema)
+TEST_DATABASE_URL=postgresql://afia:afia@localhost:5432/afia_test pytest -q
+```
+
+Bulk and manual imports: `python -m afia_ingest import <type> <file>` with
+`halal-cert | decision | statement | review | age | note | trace | finding` (JSON) or
+`plu-csv | oid-csv | pdp-csv | pur-csv` (CSV).
+
+## How it runs
+
+- Priorities: official notices (10) → known data gaps (30) → scheduled refreshes (50) → discovery (70).
+- Schedule: FDA food/drug every 30 min, device hourly; FSIS 30 min; CPSC hourly; DailyMed and
+  OFF delta every 6 h; gap sweep every 15 min; discovery planning daily (thinnest categories first,
+  then brands with few products). No catalog ceiling.
+- Durability: one live job per dedupe key; leases are reaped and re-queued with their checkpoint;
+  exponential backoff; dead-letter after max attempts with the reason and `will_retry` recorded.
+- Rate limits: per source, coordinated in the database across all replicas.
+- Identity: products are created only from an exact normalized identifier under an advisory lock.
+  Similar names never merge. Identifier clashes go to `review_queue`.
+- Evidence: raw `source_observations` are append-only; every material fact is a `claims` row with
+  scope, source URL, publisher, dates, license, attribution, verification state and extraction method.
+- Labels: a changed label creates a new `formulations` row; the old one is kept with
+  `superseded_at`/`superseded_by`. Disagreeing sources are both kept and flagged.
+- Gaps: missing fields stay explicitly open in `research_gaps` with every source checked and the next retry.
+
+## Source status
+
+No source could be reached live from the build sandbox (its network allowlist blocks them).
+Every adapter was verified against fixtures built from the sources' documented formats. Run
+the first live staging pass on the deployment host before any large backfill.
+
+| Source | Adapter | Access needed |
+|---|---|---|
+| openFDA enforcement | live-ready | none (optional free key raises limit to 120k/day) |
+| USDA FSIS recalls | live-ready | none |
+| CPSC recalls | live-ready | none |
+| DailyMed SPL | live-ready | none |
+| Open Food / Beauty / Products Facts | live-ready | none; ODbL share-alike applies to derived DB |
+| Open Library | live-ready | none |
+| Google Books | live-ready | free API key recommended; ToS limits caching |
+| USDA FoodData Central | live-ready | free api.data.gov key (`FDC_API_KEY`) |
+| USDA Organic Integrity DB | importer | download export CSV from the OID site; confirm column names |
+| USDA PDP residue | importer | annual files + code lookup tables from AMS |
+| CDPR pesticide use | importer | annual county files + chemical/site code tables |
+| AI page/label extraction | live-ready | `ANTHROPIC_API_KEY`; capped by `AI_DAILY_BUDGET_USD` |
+| Halal certificates | importer | no public U.S. certifier feeds; partner agreements or manual import |
+| IFPS PLU list | importer | confirm IFPS reuse terms |
+| Book reviews / age guidance | importer | licensed providers (e.g. professional review services) or Muslim family review publishers |

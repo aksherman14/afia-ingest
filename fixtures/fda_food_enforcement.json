@@ -1,0 +1,49 @@
+{
+  "meta": {
+    "results": {
+      "skip": 0,
+      "limit": 100,
+      "total": 2
+    }
+  },
+  "results": [
+    {
+      "recall_number": "F-0001-2027",
+      "status": "Ongoing",
+      "classification": "Class II",
+      "product_type": "Food",
+      "event_id": "990001",
+      "recalling_firm": "Fixture Snacks LLC",
+      "city": "Portland",
+      "state": "OR",
+      "country": "United States",
+      "voluntary_mandated": "Voluntary: Firm initiated",
+      "initial_firm_notification": "Letter",
+      "product_description": "Fixture Trail Mix (FIXTURE), 8 oz bag, UPC 0 70000 00001 0",
+      "code_info": "Lot numbers: 24A117, 24A118. Best By 06/30/2027",
+      "product_quantity": "1,200 cases",
+      "reason_for_recall": "Undeclared peanuts (FIXTURE).",
+      "distribution_pattern": "Nationwide",
+      "recall_initiation_date": "20261101",
+      "center_classification_date": "20261120",
+      "report_date": "20261125",
+      "openfda": {}
+    },
+    {
+      "recall_number": "F-0002-2027",
+      "status": "Terminated",
+      "classification": "Class III",
+      "product_type": "Food",
+      "event_id": "990002",
+      "recalling_firm": "Fixture Bakery Inc",
+      "product_description": "Fixture Bakery sourdough loaves (FIXTURE), sold at deli counters",
+      "code_info": "All codes",
+      "reason_for_recall": "Foreign material (FIXTURE).",
+      "distribution_pattern": "VA, MD",
+      "recall_initiation_date": "20260901",
+      "report_date": "20260915",
+      "termination_date": "20261020",
+      "openfda": {}
+    }
+  ]
+}

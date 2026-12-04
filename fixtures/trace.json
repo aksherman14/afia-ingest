@@ -1,0 +1,26 @@
+[
+  {
+    "plu": "4131",
+    "link_basis": "packaging",
+    "evidence_url": "https://example.invalid/fixture-bag-photo",
+    "evidence_excerpt": "Grown and packed by Fixture Orchards LLC, Wenatchee WA. Lot 24-1017 (FIXTURE)",
+    "commodity": "Apples",
+    "variety": "Fuji",
+    "grower": {
+      "name": "Fixture Orchards LLC",
+      "country": "United States",
+      "state": "Washington",
+      "city": "Wenatchee"
+    },
+    "packer": {
+      "name": "Fixture Orchards LLC",
+      "country": "United States",
+      "state": "Washington",
+      "city": "Wenatchee"
+    },
+    "country_of_origin": "US",
+    "growing_region": "Wenatchee Valley, WA",
+    "lot": "24-1017",
+    "pack_date": "2024-10-17"
+  }
+]
