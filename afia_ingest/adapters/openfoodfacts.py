@@ -22,6 +22,7 @@ SITES = {
     "openfoodfacts": "https://world.openfoodfacts.org",
     "openbeautyfacts": "https://world.openbeautyfacts.org",
     "openproductsfacts": "https://world.openproductsfacts.org",
+    "openpetfoodfacts": "https://world.openpetfoodfacts.org",
 }
 FIELDS = ("code,product_name,product_name_en,generic_name,brands,brand_owner,quantity,product_quantity,"
           "product_quantity_unit,countries_tags,lang,ingredients_text,ingredients_text_en,allergens_tags,"
@@ -37,6 +38,8 @@ def _kind(site: str, cats: list[str]) -> str:
                                                             "en:hair-care", "en:oral-care")) else "cosmetic"
     if site == "openproductsfacts":
         return "consumer_good"
+    if site == "openpetfoodfacts":
+        return "pet_food"
     if any("dietary-supplements" in c or c == "en:supplements" for c in cats):
         return "supplement"
     if "en:beverages" in cats or "en:drinks" in cats:

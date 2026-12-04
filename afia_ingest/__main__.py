@@ -72,6 +72,7 @@ def cmd_lookup(conn, ident):
                        FROM notice_product_links l JOIN notices n ON n.id=l.notice_id WHERE l.product_id=%s""", (pid,)).fetchall(),
                    "label_claims": conn.execute("SELECT claim_type, label_wording, label_category, certification_id FROM label_claims WHERE product_id=%s", (pid,)).fetchall(),
                    "claims": conn.execute("SELECT field, left(original_value,120) v, source_id, verification_state FROM claims WHERE subject_id=%s", (pid,)).fetchall(),
+                   "concerns": conn.execute("SELECT concern_code, level, opinion_note, evidence FROM v_product_concerns WHERE product_id=%s", (pid,)).fetchall(),
                    "gaps": conn.execute("SELECT field, status, attempts, next_retry_at FROM research_gaps WHERE product_id=%s", (pid,)).fetchall()}
             print(json.dumps(out, indent=2, default=str))
             return
@@ -79,14 +80,15 @@ def cmd_lookup(conn, ident):
 
 
 def cmd_import(conn, typ, path):
-    from .adapters import imports, produce
+    from .adapters import collectors, imports, produce
     fx = settings.env != "production" and "fixture" in path
     if typ.endswith("-csv"):
         rows = list(csv.DictReader(open(path, encoding="utf-8-sig")))
         fn = {"plu-csv": lambda r: produce.ingest_plu_row(conn, r, is_fixture=fx),
               "oid-csv": lambda r: produce.ingest_oid_row(conn, r, is_fixture=fx),
               "pdp-csv": lambda r: produce.ingest_pdp_result(conn, r, is_fixture=fx),
-              "pur-csv": lambda r: produce.ingest_pur_record(conn, r, is_fixture=fx)}[typ]
+              "pur-csv": lambda r: produce.ingest_pur_record(conn, r, is_fixture=fx),
+              "vaccine-excipients-csv": lambda r: collectors.import_reference_excipients(conn, r)}[typ]
         for r in rows:
             fn(r)
         print(f"imported {len(rows)} rows")
@@ -100,7 +102,11 @@ def cmd_import(conn, typ, path):
           "age": lambda d: imports.import_age_guidance(conn, d),
           "note": lambda d: imports.import_content_note(conn, d),
           "trace": lambda d: produce.ingest_traceability(conn, d, source_id=d.get("source_id", "manufacturer_web"), is_fixture=fx),
-          "finding": lambda d: produce.store_health_finding(conn, d)}[typ]
+          "finding": lambda d: produce.store_health_finding(conn, d),
+          "brand-statement": lambda d: collectors.store_brand_statement(conn, d["brand"], d, source_url=d["source_url"],
+                                                                        published_at=d.get("published_at"),
+                                                                        extraction_method="manual"),
+          "halal-status": lambda d: collectors.apply_certificate_status(conn, d)}[typ]
     for d in items:
         with conn.transaction():
             fn(d)
@@ -126,11 +132,14 @@ def main(argv=None):
     lk = sub.add_parser("lookup"); lk.add_argument("ident")
     im = sub.add_parser("import"); im.add_argument("type"); im.add_argument("file")
     rd = sub.add_parser("retry-dead"); rd.add_argument("kind", nargs="?")
+    ph = sub.add_parser("photo"); ph.add_argument("action", choices=["accept", "reject", "list"])
+    ph.add_argument("submission_id", nargs="?", type=int); ph.add_argument("--reviewer")
     a = ap.parse_args(argv)
 
     conn = connect()
     if a.cmd == "migrate":
-        print("applied:", migrate(conn)); seed_sources(conn); print("sources seeded")
+        from .concerns import seed_categories
+        print("applied:", migrate(conn)); seed_sources(conn); seed_categories(conn); print("sources and categories seeded")
     elif a.cmd == "run":
         from .workers import Runtime
         Runtime(a.concurrency, a.kinds.split(",") if a.kinds else None, not a.no_scheduler).run()
@@ -154,6 +163,17 @@ def main(argv=None):
         cmd_lookup(conn, a.ident)
     elif a.cmd == "import":
         cmd_import(conn, a.type, a.file)
+    elif a.cmd == "photo":
+        from .adapters import collectors
+        if a.action == "list":
+            for r in conn.execute("SELECT id, scanned_code, image_url, status, transcription FROM label_submissions WHERE status IN ('pending','transcribed') ORDER BY id"):
+                print(json.dumps(r, default=str))
+        elif not a.reviewer:
+            sys.exit("--reviewer is required")
+        elif a.action == "accept":
+            print("formulation:", collectors.accept_submission(conn, a.submission_id, a.reviewer))
+        else:
+            collectors.reject_submission(conn, a.submission_id, a.reviewer); print("rejected")
     elif a.cmd == "retry-dead":
         print("requeued:", queue.retry_dead(conn, a.kind))
 

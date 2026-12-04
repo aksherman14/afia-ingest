@@ -13,7 +13,7 @@ from .notices import relink_identifier
 
 NS = {"v3": "urn:hl7-org:v3"}
 BASE = "https://dailymed.nlm.nih.gov/dailymed/services/v2"
-DOC_KIND = {"34391-3": "rx_drug", "34390-5": "otc_drug", "53452-5": "otc_drug"}  # Rx, OTC, OTC (alt)
+DOC_KIND = {"34391-3": "rx_drug", "34390-5": "otc_drug", "53452-5": "otc_drug", "53404-0": "vaccine"}  # Rx, OTC, OTC (alt)
 ACTIVE = {"ACTIB", "ACTIM", "ACTIR"}
 INACTIVE = {"IACT"}
 

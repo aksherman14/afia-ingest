@@ -20,7 +20,8 @@ from .registry import HANDLERS, Ctx, handler
 from .sources import credentials_ok
 
 # Import adapters so their handlers register.
-from .adapters import ai, books, dailymed, fdc, notices, openfoodfacts, produce  # noqa: F401
+from .adapters import ai, books, collectors, dailymed, fdc, notices, openfoodfacts, produce  # noqa: F401
+from . import concerns  # noqa: F401
 
 log = logging.getLogger("afia.worker")
 
@@ -36,6 +37,8 @@ PERIODIC = [
     ("gap.sweep", "gap.sweep", {}, "gap", 900, None),
     ("discovery.plan", "discovery.plan", {}, "discovery", 3600 * 24, None),
     ("animal.rescan", "animal.rescan", {}, "refresh", 3600 * 6, None),
+    ("concerns.refresh", "concerns.refresh", {}, "gap", 300, None),
+    ("concerns.daily", "concerns.daily", {}, "refresh", 3600 * 24, None),
 ]
 
 # Broad discovery seeds; expanded continuously by brand/category coverage.
@@ -103,6 +106,14 @@ def h_discovery_plan(ctx: Ctx):
     for cat in sorted(DISCOVERY_CATEGORIES, key=lambda c: seen.get(c, 0)):
         ctx.enqueue("off.discover", f"off.discover:openfoodfacts:{cat}:1",
                     {"site": "openfoodfacts", "categories_tags": cat, "page": 1}, priority="discovery")
+    for cat in ("en:dog-food", "en:cat-food", "en:pet-treats"):
+        ctx.enqueue("off.discover", f"off.discover:openpetfoodfacts:{cat}:1",
+                    {"site": "openpetfoodfacts", "categories_tags": cat, "page": 1}, priority="discovery")
+    # Ownership for brands we hold but have not looked up.
+    for r in ctx.conn.execute(
+            """SELECT DISTINCT p.brand FROM products p WHERE p.brand IS NOT NULL AND NOT p.is_fixture
+                 AND NOT EXISTS (SELECT 1 FROM brand_ownership b WHERE b.brand = lower(p.brand)) LIMIT 100"""):
+        ctx.enqueue("wikidata.brand", f"wikidata.brand:{r['brand'].lower()}", {"brand": r["brand"]}, priority="discovery")
     for cat in ("en:shampoos", "en:toothpastes", "en:body-lotions", "en:soaps"):
         ctx.enqueue("off.discover", f"off.discover:openbeautyfacts:{cat}:1",
                     {"site": "openbeautyfacts", "categories_tags": cat, "page": 1}, priority="discovery")

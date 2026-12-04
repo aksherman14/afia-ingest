@@ -29,6 +29,8 @@ def conn():
     c.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
     migrate(c)
     seed_sources(c)
+    from afia_ingest.concerns import seed_categories
+    seed_categories(c)
     yield c
     c.close()
 

@@ -256,6 +256,9 @@ routes = {
     r"https://fixture.example/p/court-classic": "mfr_shoe.html",
     r"https://fixture.example/sitemap.xml": "mfr_sitemap.xml",
     r"https://fixture.example/robots.txt": "mfr_robots.txt",
+    r"https://world.openpetfoodfacts.org/api/v2/search.*": None,
+    r"https://world.openpetfoodfacts.org/api/v2/product/.*": "off_not_found.json",
+    r"https://query.wikidata.org/sparql.*": None,
 }
 w("routes.json", routes)
 w("ids.json", IDS)

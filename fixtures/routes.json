@@ -28,5 +28,8 @@
   "https://fixture.example/sour-bites": "mfr_page.html",
   "https://fixture.example/p/court-classic": "mfr_shoe.html",
   "https://fixture.example/sitemap.xml": "mfr_sitemap.xml",
-  "https://fixture.example/robots.txt": "mfr_robots.txt"
+  "https://fixture.example/robots.txt": "mfr_robots.txt",
+  "https://world.openpetfoodfacts.org/api/v2/search.*": null,
+  "https://world.openpetfoodfacts.org/api/v2/product/.*": "off_not_found.json",
+  "https://query.wikidata.org/sparql.*": null
 }

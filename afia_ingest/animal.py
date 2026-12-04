@@ -35,25 +35,35 @@ SPECIES_PATTERNS: list[tuple[str, str, str]] = [
     (r"sodium\s+lardate|potassium\s+lardate|\blard\b|\blardate\b", "porcine", "fat"),
     (r"porcine|\bswine\b|\bpork\b|\bpig\b|\bhog\b|\bboar\b|\bbacon\b|\bham\b", "porcine", "derivative"),
     # --- other species (recorded so a scan can say what it IS, not only what it is not)
-    (r"cow\s?hide|cow\s?leather|calf\s?skin|calf\s?leather|\bbovine\b|\bbeef\b|steer\s?hide|"
-     r"buffalo\s+leather|water\s+buffalo", "bovine", "leather"),
+    (r"cow\s?hide|cow\s?leather|calf\s?skin|calf\s?leather|steer\s?hide|buffalo\s+leather", "bovine", "leather"),
+    (r"\bbovine\b|\bbeef\b|water\s+buffalo", "bovine", "meat"),
     (r"lamb\s?skin|sheep\s?skin|sheep\s?leather|shearling|\blanolin\b|\bovine\b|\bmutton\b", "ovine", "leather"),
     (r"goat\s?skin|goat\s?leather|kid\s?skin|kid\s?leather|\bcashmere\b|\bmohair\b", "caprine", "leather"),
     (r"deer\s?skin|deer\s?leather|elk\s?skin|\bcervine\b", "cervine", "leather"),
-    (r"horse\s?hide|horse\s?hair|shell\s+cordovan|\bequine\b", "equine", "leather"),
+    (r"horse\s?hide|horse\s?hair|shell\s+cordovan", "equine", "leather"),
+    (r"horse\s*meat|\bhorse\b|\bequine\b|mare'?s milk", "equine", "derivative"),
     (r"ostrich|kangaroo|snake\s?skin|python|crocodile|alligator|lizard|stingray|eel\s?skin",
      "exotic", "leather"),
-    (r"fish\s+(?:gelatin|collagen|leather|skin)|marine\s+collagen|\bfish\b", "fish", "derivative"),
+    (r"human\s+(?:hair|placenta|albumin|serum|plasma|derived)|albumin\s*\(?human\)?|\bhuman\b", "human", "derivative"),
+    (r"\b(crab|lobster|shrimp|prawns?|clams?|mussels?|oysters?|scallops?|squid|calamari|octopus|crawfish|crayfish)\b",
+     "shellfish", "meat"),
+    (r"fish\s+(?:gelatin|collagen|leather|skin)|marine\s+collagen|\bfish\b|anchov|sardine|tuna|salmon|cod liver",
+     "fish", "derivative"),
+    (r"\b(chicken|turkey|poultry|duck meat|mechanically separated chicken)\b", "poultry", "meat"),
+    (r"\bdonkey\b|ass'?s milk|\bmule\b", "donkey", "derivative"),
+    (r"\b(dog|canine)\s+(?:meat|hair|fur|leather)", "canine", "derivative"),
     (r"\bcarmine\b|cochineal|\bshellac\b|confectioner'?s glaze|\bbeeswax\b|cera alba|\bsilk\b", "insect", "derivative"),
     (r"goose\s+down|duck\s+down|\bdown\b(?=.*(?:fill|feather|insulation))|\bfeathers?\b", "avian", "fill"),
     (r"\bwool\b|merino|alpaca|angora|camel\s?hair", "other_mammal_fiber", "fiber"),
+    (r"\b(lamb|veal|venison|goat meat|mutton)\b", "ruminant_other", "meat"),
 ]
 # Animal-derived, species not stated.
 ANIMAL_UNKNOWN_SPECIES = re.compile(
     r"\b(genuine leather|real leather|leather|suede|nubuck|full[- ]grain|top[- ]grain|split leather|patent leather|"
     r"bonded leather|natural bristles?|\bfur\b|gelatin|gelatine|collagen|keratin|tallow|bone char|bone meal|"
     r"\bhorn\b|elastin|placenta|chondroitin|glucosamine(?= .*shellfish)|rennet|pepsin|heparin|pancrelipase|"
-    r"pancreatin|lactose|whey|casein|milk)\b", re.I)
+    r"pancreatin|lactose|whey|casein|milk|blood|plasma|hemoglobin|haemoglobin|blood meal|animal fat|"
+    r"animal shortening|meat|broth|stock)\b(?! orange)", re.I)
 # Dairy is animal-derived but not a slaughter-origin question: kept but categorized.
 DAIRY = re.compile(r"\b(lactose|whey|casein|milk)\b", re.I)
 
@@ -62,6 +72,10 @@ ETHANOL = re.compile(r"\b(alcohol denat\.?|denatured alcohol|dehydrated alcohol|
 NOT_ETHANOL_PREFIX = re.compile(
     r"\b(cetyl|cetearyl|stearyl|behenyl|benzyl|isopropyl|lanolin|myristyl|oleyl|phenethyl|polyvinyl|sugar|"
     r"lauryl|arachidyl|isostearyl|propyl|butyl|amyl|wool wax|lanolin)\s+$", re.I)
+ALCOHOLIC_INGREDIENT = re.compile(
+    r"(?i)\b(wine|beer|ale|lager|stout|rum|brandy|cognac|bourbon|whisk(?:e)?y|vodka|gin|tequila|sake|mirin|"
+    r"liqueur|sherry|port wine|marsala|kirsch|champagne|cider(?! vinegar))\b(?!\s*vinegar)")
+NON_ALCOHOLIC_IMITATION = re.compile(r"(?i)non[- ]?alcoholic|de-?alcoholi[sz]ed|alcohol[- ]removed|0\.5\s*%\s*abv")
 ALCOHOL_FREE = re.compile(r"\b(alcohol[- ]free|without alcohol|0\.0\s*%\s*alcohol)\b", re.I)
 
 
@@ -77,6 +91,8 @@ class AnimalFinding:
 def classify(text: str) -> AnimalFinding:
     t = text or ""
     ethanol = None
+    if ALCOHOLIC_INGREDIENT.search(t) and not re.search(r"(?i)vinegar|flavou?r", t):
+        ethanol = True
     for m in ETHANOL.finditer(t):
         if not NOT_ETHANOL_PREFIX.search(t[:m.start()]) and not ALCOHOL_FREE.search(t):
             ethanol = True
@@ -84,7 +100,7 @@ def classify(text: str) -> AnimalFinding:
     syn = SYNTHETIC.search(t)
     if syn and not re.search(r"(?i)\b(pig|hog|boar|cow|calf|lamb|sheep|goat|deer|genuine|real)\b", t):
         return AnimalFinding(False, None, "synthetic", syn.group(0), ethanol)
-    flav = re.search(r"(?i)\b(bacon|ham|pork)\s+flavou?r|\b(imitation|artificial|vegan|plant[- ]based|meatless|"
+    flav = re.search(r"(?i)\b(bacon|ham|pork|chicken|beef|turkey)\s+flavou?r|\b(imitation|artificial|vegan|plant[- ]based|meatless|"
                      r"soy|turkey|beef|chicken)\s+(bacon|ham|pork)\b|\b(bacon|ham)[- ]flavou?red\b", t)
     if flav:
         # 'Bacon flavor', 'imitation bacon', 'turkey bacon': pork content is not stated either way.
@@ -95,7 +111,8 @@ def classify(text: str) -> AnimalFinding:
             return AnimalFinding(True, species, kind, m.group(0), ethanol)
     m = ANIMAL_UNKNOWN_SPECIES.search(t)
     if m:
-        kind = "dairy" if DAIRY.search(m.group(0)) else (
+        kind = "dairy" if DAIRY.search(m.group(0)) else "blood" if re.search(
+            r"(?i)blood|plasma|h(a)?emoglobin", m.group(0)) else (
             "leather" if re.search(r"(?i)leather|suede|nubuck|grain", m.group(0)) else
             "bristle" if "bristle" in m.group(0).lower() else "derivative")
         return AnimalFinding(True, None, kind, m.group(0), ethanol)
@@ -191,18 +208,29 @@ def scan_formulation(conn, formulation_id: int, *, document_text: str | None = N
         if finding.contains_ethanol:
             counts["ethanol"] += 1
     if document_text:
+        # Attribute a species only within the clause that names the ingredient:
+        # 'porcine gelatin and albumin (human)' -> gelatin=porcine, albumin=human.
         for sent in _SENTENCE.findall(document_text):
-            sf = classify(sent)
-            if not sf.species:
-                continue
-            for it in items:
-                name_words = [w for w in re.findall(r"[a-z]{4,}", it["label_text"].lower())
-                              if w not in ("sodium", "hydrochloride", "acid", "injection", "tablets")]
-                if name_words and any(w in sent.lower() for w in name_words):
+            for clause in re.split(r"(?i),|;|\band\b|\bas well as\b|\bwhile\b", sent):
+                sf = classify(clause)
+                if not sf.species:
+                    continue
+                for it in items:
+                    name_words = [w for w in re.findall(r"[a-z]{4,}", it["label_text"].lower())
+                                  if w not in ("sodium", "hydrochloride", "acid", "injection", "tablets", "hydrolyzed")]
+                    if not name_words or not any(re.search(rf"\b{w}", clause.lower()) for w in name_words):
+                        continue
+                    own = classify(it["label_text"])
+                    if own.species and own.species != sf.species:
+                        store.review(conn, "species_conflict", f"{formulation_id}:{it['id']}",
+                                     "Label text and ingredient name state different species",
+                                     {"name": it["label_text"], "clause": clause.strip()[:300]})
+                        continue
                     excerpt = sent.strip()[:300]
                     cid = store.add_claim(conn, "formulation", formulation_id, "species_statement", excerpt,
                                           source_id=source_id or f["source_id"], source_url=source_url or f["source_url"],
-                                          scope={"formulation_ingredient_id": it["id"]}, verification_state="verified")
+                                          scope={"formulation_ingredient_id": it["id"], "clause": clause.strip()[:200]},
+                                          verification_state="verified")
                     _upsert_finding(conn, it["id"], it["label_text"], sf, excerpt=excerpt, source="document_text")
                     conn.execute("UPDATE ingredient_origin_evidence SET claim_id=COALESCE(claim_id,%s) WHERE formulation_ingredient_id=%s",
                                  (cid, it["id"]))

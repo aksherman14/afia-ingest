@@ -30,10 +30,12 @@ afia_ingest/
     produce.py              PLU, traceability, USDA Organic Integrity DB, PDP residue, CDPR PUR, EPA findings
     imports.py              halal certificates, reviewer decisions, manufacturer statements, book reviews/age/notes
     ai.py                   optional model extraction (page text validated verbatim; OCR always reviewed)
+  concerns.py               concern categories + per-product concern evidence (product_concerns)
+  adapters/collectors.py    brand statements, certificate status, vaccines reference, customer photos, ownership
   animal.py                 pork / animal-origin / ethanol evidence for every product type (leather,
                             suede, bristles, fur, down, wool, lard soaps, gelatin, heparin, alcohol)
 fixtures/                   clearly marked test data (all names end in "(FIXTURE)")
-tests/                      36 tests: every required database outcome + animal-origin cases
+tests/                      48 tests: required outcomes, animal origin, concerns, collectors
 ```
 
 ## Run
@@ -108,6 +110,44 @@ These are evidence categories, not halal rulings.
 
 Example: `python -m afia_ingest enqueue site.crawl '{"sitemap_url":"https://brand.example/sitemap.xml","url_pattern":"/p/","kind":"footwear","brand":"Brand"}' --priority discovery`
 
+## Concern evidence (things not permissible or doubtful)
+
+`product_concerns` / `v_product_concerns` holds, per product, each concern category with
+its level and evidence (item, component, excerpt, source URL):
+
+| code | stated when | possible when |
+|---|---|---|
+| pork_porcine | pork, lard, pigskin, boar bristle, porcine gelatin/heparin... | - |
+| alcohol | ethanol, wine, beer, rum... named; alcohol carrier declared | vanilla extract (US identity standard) |
+| alcohol_imitation | - | non-alcoholic beer/wine, rum/wine flavor |
+| blood, human_derived, prohibited_species, equine, shellfish, insect_derived | stated on label/document | - |
+| slaughter_unverified | - | meat, poultry, gelatin, rennet, animal fat with no valid halal certificate |
+| animal_source_unverified | - | gelatin, glycerin, natural flavors, leather... species not stated |
+| intoxicant | THC, cannabis, kratom, kava | CBD / hemp extract |
+| tobacco_nicotine | nicotine, tobacco | - |
+| cross_contact_pork | label warns of shared facility/equipment with pork | - |
+| pork_related_notice | linked recall/alert mentions pork or undeclared species | - |
+| halal_certificate_lapsed | linked certificate expired, suspended or revoked | - |
+| book_content | sourced content notes | - |
+
+Categories carry an `opinion_note` where recognized views differ (shellfish, horse,
+insects, alcohol in cosmetics, tobacco). Concerns are evidence, not rulings; triggers mark a
+product for re-evaluation whenever its labels, notices, certificates or notes change.
+
+## Additional collectors
+
+- Brand statements: `brand.statement_page` (AI, verbatim check) or `import brand-statement`.
+  Resolves ingredient origins only for that brand, only when the statement covers all
+  products or names the barcode.
+- Certificate lifecycle: `certifier.notices_page` / `import halal-status`; expiry checked daily.
+- Vaccines: DailyMed vaccine labels (kind `vaccine`); CDC excipient table via
+  `import vaccine-excipients-csv` (matched to products only through review).
+- Pet food: Open Pet Food Facts (kind `pet_food`).
+- Customer label photos: the app enqueues `user_photo.submit` with `scanned_code`, `image_url`,
+  opaque `submitter_ref`. Transcribed, then reviewed: `python -m afia_ingest photo list`,
+  `photo accept <id> --reviewer you@afia`, `photo reject <id> --reviewer ...`.
+- Brand ownership: Wikidata owner/parent/manufacturer, exact single match only.
+
 ## Source status
 
 No source could be reached live from the build sandbox (its network allowlist blocks them).
@@ -130,4 +170,9 @@ the first live staging pass on the deployment host before any large backfill.
 | AI page/label extraction | live-ready | `ANTHROPIC_API_KEY`; capped by `AI_DAILY_BUDGET_USD` |
 | Halal certificates | importer | no public U.S. certifier feeds; partner agreements or manual import |
 | IFPS PLU list | importer | confirm IFPS reuse terms |
+| Open Pet Food Facts | live-ready | none |
+| Wikidata ownership | live-ready | none |
+| Brand statement pages / certifier notices | live-ready | `ANTHROPIC_API_KEY`; list of brand FAQ and certifier notice URLs |
+| CDC vaccine excipients | importer | convert the CDC PDF table to CSV |
+| Customer photos | live-ready | app enqueues jobs; reviewers accept/reject |
 | Book reviews / age guidance | importer | licensed providers (e.g. professional review services) or Muslim family review publishers |
