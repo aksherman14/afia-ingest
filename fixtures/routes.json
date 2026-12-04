@@ -31,5 +31,9 @@
   "https://fixture.example/robots.txt": "mfr_robots.txt",
   "https://world.openpetfoodfacts.org/api/v2/search.*": null,
   "https://world.openpetfoodfacts.org/api/v2/product/.*": "off_not_found.json",
-  "https://query.wikidata.org/sparql.*": null
+  "https://query.wikidata.org/sparql.*": null,
+  "https://shoes.fixture.example/robots.txt": "shoes_robots.txt",
+  "https://shoes.fixture.example/sitemap-products.xml": "shoes_sitemap.xml",
+  "https://shoes.fixture.example/fx-spezial/FX7633.html": "shoes_page.html",
+  "https://api.upcitemdb.com/prod/trial/lookup.*": "upcitemdb_shoe.json"
 }

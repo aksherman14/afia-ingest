@@ -39,8 +39,8 @@ def import_halal_certificate(conn, c: dict, *, is_fixture=False) -> int:
                               verification_state="verified" if c.get("verification_url") else "needs_review")
         cert = conn.execute(
             """INSERT INTO certifications (cert_type, issuer, certificate_number, exact_wording, scope_text, scope,
-                   market, status, effective_from, expires_at, verification_url, source_id, claim_id, is_fixture)
-               VALUES ('halal',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'halal_certifier',%s,%s)
+                   market, status, effective_from, expires_at, verification_url, source_id, claim_id, is_fixture, holder)
+               VALUES ('halal',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'halal_certifier',%s,%s,%s)
                ON CONFLICT (cert_type, issuer, certificate_number) DO UPDATE SET
                  exact_wording=EXCLUDED.exact_wording, scope=EXCLUDED.scope, status=EXCLUDED.status,
                  expires_at=EXCLUDED.expires_at, claim_id=EXCLUDED.claim_id
@@ -48,7 +48,16 @@ def import_halal_certificate(conn, c: dict, *, is_fixture=False) -> int:
             (c["issuer"], c.get("certificate_number"), c.get("exact_wording"), c.get("scope_text"),
              store.Jsonb({"products": c.get("products"), "ingredients": c.get("ingredients")}), c.get("market"),
              c.get("status"), c.get("effective_from"), c.get("expires_at"), c.get("verification_url"), cid,
-             is_fixture)).fetchone()["id"]
+             is_fixture, c.get("holder"))).fetchone()["id"]
+        # A notice published before we imported the certificate still applies.
+        for n in conn.execute(
+                """SELECT * FROM certifier_status_notices WHERE lower(issuer)=lower(%s)
+                     AND (certificate_number=%s OR (%s::text IS NOT NULL AND lower(company)=lower(%s)))
+                     AND (effective_date IS NULL OR %s::date IS NULL OR effective_date >= %s::date)""",
+                (c["issuer"], c.get("certificate_number"), c.get("holder"), c.get("holder"),
+                 c.get("effective_from"), c.get("effective_from"))).fetchall():
+            conn.execute("UPDATE certifications SET status=%s, revoked_at=%s, status_source_url=%s WHERE id=%s",
+                         (n["status"], n["effective_date"], n["source_url"], cert))
         for ref in c.get("products") or []:
             try:
                 pid = _product(conn, ref)

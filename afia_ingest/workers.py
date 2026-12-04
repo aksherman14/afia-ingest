@@ -20,7 +20,7 @@ from .registry import HANDLERS, Ctx, handler
 from .sources import credentials_ok
 
 # Import adapters so their handlers register.
-from .adapters import ai, books, collectors, dailymed, fdc, notices, openfoodfacts, produce  # noqa: F401
+from .adapters import ai, books, bulk, collectors, dailymed, fdc, identity, notices, openfoodfacts, produce  # noqa: F401
 from . import concerns  # noqa: F401
 
 log = logging.getLogger("afia.worker")
@@ -87,7 +87,13 @@ def h_gap_sweep(ctx: Ctx):
                     break
             if credentials_ok("usda_fdc") and "usda_fdc" not in checked:
                 routed |= bool(ctx.enqueue("fdc.gtin", f"fdc.gtin:{g['gtin']}", {"gtin": g["gtin"]}, priority="gap"))
-        elif field == "age_guidance" and g["isbn"]:
+        if g["gtin"] and field in ("ingredients", "materials") and not ctx.conn.execute(
+                "SELECT 1 FROM claims WHERE subject_type='product' AND subject_id=%s AND field='barcode_db_record'",
+                (pid,)).fetchone() and ctx.conn.execute(
+                "SELECT 1 FROM products WHERE id=%s AND product_kind IN ('unknown','consumer_good','apparel','footwear','accessory')",
+                (pid,)).fetchone():
+            routed |= bool(ctx.enqueue("upc.lookup", f"upc.lookup:{g['gtin']}", {"gtin": g["gtin"]}, priority="gap"))
+        if field == "age_guidance" and g["isbn"]:
             routed |= bool(ctx.enqueue("book.isbn", f"book.isbn:{g['isbn']}", {"isbn": g["isbn"]}, priority="gap"))
         if not routed:
             # Nothing automated left to try (e.g. ingredient origin): back off and keep it open.
@@ -109,6 +115,26 @@ def h_discovery_plan(ctx: Ctx):
     for cat in ("en:dog-food", "en:cat-food", "en:pet-treats"):
         ctx.enqueue("off.discover", f"off.discover:openpetfoodfacts:{cat}:1",
                     {"site": "openpetfoodfacts", "categories_tags": cat, "page": 1}, priority="discovery")
+    # Seed lists (config/seeds.json): brand sites weekly, statement and certifier pages daily, bulk files monthly.
+    import datetime
+    from .adapters.bulk import SEEDS
+    today = datetime.date.today()
+    week, month = today.strftime("%G-W%V"), today.strftime("%Y-%m")
+    for b in SEEDS["brand_sites"]:
+        ctx.enqueue("site.crawl", f"site.crawl:{b['site']}:{week}", dict(b, max_pages=b.get("max_pages", 2000)),
+                    priority="discovery", once=True)
+    for b in SEEDS["brand_statement_pages"]:
+        ctx.enqueue("brand.statement_page", f"brand.statement_page:{b['url']}:{today}", b, priority="refresh", once=True)
+    for c in SEEDS["certifier_notice_pages"]:
+        ctx.enqueue("certifier.notices_page", f"certifier.notices_page:{c['url']}:{today}", c, priority="refresh", once=True)
+    bulk_cfg = SEEDS["bulk"]
+    for y in range(today.year - 1 - bulk_cfg["pdp_years_back"], today.year):
+        ctx.enqueue("pdp.year", f"pdp.year:{y}:{month}", {"year": y}, priority="refresh", once=True)
+    for y in range(today.year - 2 - bulk_cfg["cdpr_years_back"], today.year - 1):
+        ctx.enqueue("pur.year", f"pur.year:{y}:{month}", {"year": y}, priority="refresh", once=True)
+    ctx.enqueue("cdc.excipients", f"cdc.excipients:{month}", {}, priority="refresh", once=True)
+    if bulk_cfg.get("usda_oid_export_url"):
+        ctx.enqueue("oid.import", f"oid.import:{month}", {"url": bulk_cfg["usda_oid_export_url"]}, priority="refresh", once=True)
     # Ownership for brands we hold but have not looked up.
     for r in ctx.conn.execute(
             """SELECT DISTINCT p.brand FROM products p WHERE p.brand IS NOT NULL AND NOT p.is_fixture

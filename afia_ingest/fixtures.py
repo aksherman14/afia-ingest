@@ -40,5 +40,9 @@ class FixtureFetcher:
     def get_bytes(self, source, url, params=None):
         return self._match(url, params).read_bytes()
 
+    def download(self, source, url):
+        return str(self._match(url, None))
+
     def ctx(self, conn, job):
-        return Ctx(conn=conn, job=job, get_json=self.get_json, get_bytes=self.get_bytes, is_fixture=True)
+        return Ctx(conn=conn, job=job, get_json=self.get_json, get_bytes=self.get_bytes, download=self.download,
+                   is_fixture=True)

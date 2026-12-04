@@ -1,0 +1,3 @@
+User-agent: *
+Disallow: /checkout/
+Sitemap: https://shoes.fixture.example/sitemap-products.xml

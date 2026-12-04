@@ -35,8 +35,27 @@ afia_ingest/
   animal.py                 pork / animal-origin / ethanol evidence for every product type (leather,
                             suede, bristles, fur, down, wool, lard soaps, gelatin, heparin, alcohol)
 fixtures/                   clearly marked test data (all names end in "(FIXTURE)")
-tests/                      48 tests: required outcomes, animal origin, concerns, collectors
+tests/                      55 tests: required outcomes, animal origin, concerns, collectors, identity, bulk
 ```
+
+## Deploy
+
+`deploy/install.sh` sets up a fresh Ubuntu server in one command (Docker, database, workers,
+read-only `scanner_ro` login, nightly backups). See `deploy/README.md`.
+
+## Seeds and automatic bulk downloads
+
+`config/seeds.json` holds the starting lists the scheduler works from: brand sites crawled weekly
+through their robots.txt sitemaps (adidas, PUMA, New Balance, Vans, Nike, Converse, Reebok,
+Dr. Martens, Timberland, Clarks, UGG, Skechers), brand gelatin-source FAQ pages, halal certifier
+revocation/suspension/delisting pages (HMS, AHF, ISA), and bulk files downloaded monthly
+(USDA PDP yearly zips, California PUR yearly zips filtered to produce crops, CDC vaccine
+excipient table). Edit the file to add more; no code change needed.
+
+Shoe and clothing pages rarely print barcodes. Pages are stored under brand + style code, and a
+scanned barcode is joined to them only when a barcode database (UPCitemdb, 100 free lookups/day)
+returns the same brand and model number. Product pages are read with rules first; the AI model is
+used only when rules find nothing on a relevant page.
 
 ## Run
 

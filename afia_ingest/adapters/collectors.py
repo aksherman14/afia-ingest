@@ -23,7 +23,7 @@ from .ai import _norm, call_model, html_to_text
 STATEMENT_PROMPT = (
     "From this brand page, list statements about the SOURCE of ingredients or materials (gelatin, enzymes, "
     "glycerin, flavors, leather, bristles, alcohol, pork, animal products). Return JSON: {\"statements\": "
-    "[{\"subject\": str, \"stated_value\": one of porcine|bovine|fish|poultry|plant|synthetic|microbial|"
+    "[{\"subject\": str, \"stated_value\": one of porcine|bovine|porcine_or_bovine|fish|poultry|plant|synthetic|microbial|"
     "no_pork|no_alcohol|contains_alcohol|no_animal|halal_certified, \"exact_wording\": verbatim sentence, "
     "\"scope\": all_products|named_products|product_line, \"scope_products\": [names or barcodes as written]}]}. "
     "Only include statements written on the page. Never infer.")
@@ -63,7 +63,7 @@ def apply_brand_statements(conn, brand_n: str) -> int:
     n = 0
     stmts = conn.execute("SELECT * FROM brand_statements WHERE brand=%s", (brand_n,)).fetchall()
     for st in stmts:
-        if st["stated_value"] not in _SPECIES_VALUES:
+        if st["stated_value"] not in _SPECIES_VALUES and st["stated_value"] != "porcine_or_bovine":
             continue   # 'no_pork' etc. kept as brand-level claims, not item origins
         names = _SUBJECT_TO_INGREDIENTS.get(st["subject"], (st["subject"],))
         gtins = set()
@@ -87,6 +87,14 @@ def apply_brand_statements(conn, brand_n: str) -> int:
             (brand_n, list(names), list(names), r"\m(" + "|".join(re.escape(x) for x in names) + r")\M")).fetchall()
         for r in rows:
             if st["scope"] != "all_products" and r["gtin"] not in gtins:
+                continue
+            if st["stated_value"] == "porcine_or_bovine":
+                # 'may be pork or beef': not resolved, but pork is now a stated possibility.
+                conn.execute("""UPDATE ingredient_origin_evidence SET species='porcine_possible', evidence_excerpt=%s,
+                                       claim_id=COALESCE(claim_id,%s), updated_at=now()
+                                 WHERE formulation_ingredient_id=%s AND origin_status='unresolved'""",
+                             (st["exact_wording"][:300], st["claim_id"], r["id"]))
+                n += 1
                 continue
             resolve_origin(conn, r["id"], st["stated_value"], st["claim_id"], "brand_statement")
             conn.execute("UPDATE ingredient_origin_evidence SET species=%s, evidence_excerpt=%s WHERE formulation_ingredient_id=%s",
@@ -117,14 +125,29 @@ def h_brand_statement_page(ctx: Ctx):
 
 
 # ------------------------------------------------------------------ certificate lifecycle
+def record_status_notice(conn, n: dict) -> None:
+    conn.execute(
+        """INSERT INTO certifier_status_notices (issuer, company, certificate_number, status, effective_date,
+               exact_wording, source_url) VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING""",
+        (n["issuer"], n.get("company"), n.get("certificate_number"), n["status"], n.get("revoked_at"),
+         n.get("exact_wording"), n.get("source_url") or ""))
+
+
 def apply_certificate_status(conn, n: dict) -> bool:
-    """n: issuer, certificate_number, status ('Revoked'|'Suspended'|'Withdrawn'|'Active'), effective/revoked date, source_url"""
-    row = conn.execute(
-        "SELECT id FROM certifications WHERE cert_type='halal' AND lower(issuer)=lower(%s) AND certificate_number=%s",
-        (n["issuer"], n["certificate_number"])).fetchone()
+    """n: issuer, certificate_number and/or company, status ('Revoked'|'Suspended'|'Delisted'|'Active'...),
+    revoked_at, source_url. Matches only an exact certificate number, or the exact holder name, within the issuer."""
+    record_status_notice(conn, n)
+    row = None
+    if n.get("certificate_number"):
+        row = conn.execute(
+            "SELECT id FROM certifications WHERE cert_type='halal' AND lower(issuer)=lower(%s) AND certificate_number=%s",
+            (n["issuer"], n["certificate_number"])).fetchone()
+    if row is None and n.get("company"):
+        rows = conn.execute(
+            """SELECT id FROM certifications WHERE cert_type='halal' AND lower(issuer)=lower(%s)
+                 AND lower(holder)=lower(%s)""", (n["issuer"], n["company"].strip())).fetchall()
+        row = rows[0] if len(rows) == 1 else None
     if not row:
-        store.review(conn, "certificate_status", f"{n['issuer']}:{n['certificate_number']}",
-                     "Status notice for a certificate we do not hold", n)
         return False
     revoked = n.get("revoked_at") if n["status"].lower() in ("revoked", "suspended", "withdrawn") else None
     conn.execute(
@@ -142,13 +165,16 @@ def h_certifier_notices(ctx: Ctx):
     url, issuer = ctx.payload["url"], ctx.payload["issuer"]
     page = html_to_text(ctx.get_bytes("certifier_notices", url).decode("utf-8", "replace"))[:60000]
     out = (ctx.payload.get("_fixture_model_output") if ctx.is_fixture else None) or call_model(ctx.conn, [{
-        "type": "text", "text": "List certificate status notices (revoked, suspended, withdrawn). JSON: {\"notices\": "
-        "[{\"certificate_number\", \"company\", \"status\", \"revoked_at\" (YYYY-MM-DD or null), \"exact_wording\"}]}. "
-        f"Only what is written.\n<page url='{url}'>\n{page}\n</page>"}], ctx.job.get("id"))
+        "type": "text", "text": "List certificate status notices (revoked, suspended, delisted, cancelled, no longer "
+        "certified). JSON: {\"notices\": [{\"certificate_number\" (or null), \"company\" (as written), \"status\", "
+        "\"revoked_at\" (YYYY-MM-DD or null), \"exact_wording\"}]}. Only what is written.\n"
+        f"<page url='{url}'>\n{page}\n</page>"}], ctx.job.get("id"))
     with ctx.conn.transaction():
         for n in out.get("notices") or []:
-            if not n.get("certificate_number") or _norm(n["certificate_number"]) not in _norm(page):
-                continue
+            key = n.get("certificate_number") or n.get("company")
+            if not key or _norm(key) not in _norm(page):
+                continue   # not on the page: model output ignored
+            n.setdefault("status", ctx.payload.get("status") or "Revoked")
             apply_certificate_status(ctx.conn, dict(n, issuer=issuer, source_url=url))
     store.mark_fetch(ctx.conn, "certifier_notices", f"page:{url}", ok=True)
 

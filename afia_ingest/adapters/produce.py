@@ -202,12 +202,13 @@ def record_organic_label(conn, product_id: str, wording: str, *, source_id: str,
 
 # ------------------------------------------------------------------ pesticides
 def ingest_pdp_result(conn, r: dict, *, commodity_names: dict | None = None, pest_names: dict | None = None,
-                      is_fixture=False) -> int:
+                      is_fixture=False, observe: bool = True) -> int:
     """USDA PDP result row joined with its sample row (anonymized market sample)."""
     commodity = (commodity_names or {}).get(r.get("COMMOD"), r.get("COMMOD"))
     pest = (pest_names or {}).get(r.get("PESTCODE"), r.get("PESTCODE"))
     rid = f"{r['SAMPLE_PK']}:{r['PESTCODE']}:{r.get('TESTCLASS', '')}"
-    obs = store.observe(conn, "usda_pdp", rid, r, url="https://www.ams.usda.gov/datasets/pdp", is_fixture=is_fixture)
+    if observe:
+        store.observe(conn, "usda_pdp", rid, r, url="https://www.ams.usda.gov/datasets/pdp", is_fixture=is_fixture)
 
     def num(x):
         try:
@@ -235,12 +236,13 @@ def _ymd(r):
 
 
 def ingest_pur_record(conn, r: dict, *, chem_names: dict | None = None, site_names: dict | None = None,
-                      county_names: dict | None = None, is_fixture=False) -> int:
+                      county_names: dict | None = None, is_fixture=False, observe: bool = True) -> int:
     """CDPR Pesticide Use Report record. Grower IDs are anonymized in public files,
     so records stay at PLSS-section (region) scope unless a named farm is proven."""
     rid = f"{r.get('year', '')}:{r['use_no']}"
-    obs = store.observe(conn, "cdpr_pur", rid, r, url="https://www.cdpr.ca.gov/pesticide-use-in-california/",
-                        is_fixture=is_fixture)
+    if observe:
+        store.observe(conn, "cdpr_pur", rid, r, url="https://www.cdpr.ca.gov/pesticide-use-in-california/",
+                      is_fixture=is_fixture)
     section = "-".join(filter(None, [r.get("base_ln_mer"), r.get("township"), r.get("tship_dir"),
                                      r.get("range"), r.get("range_dir"), r.get("section")]))
 

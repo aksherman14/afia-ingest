@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# One-command install on a fresh Ubuntu 22.04/24.04 server (2 vCPU / 4 GB RAM / 80 GB disk recommended).
+#   scp afia-ingest.zip root@SERVER:~ && ssh root@SERVER
+#   apt-get install -y unzip && unzip afia-ingest.zip && cd afia-ingest && sudo bash deploy/install.sh
+# Optional keys can be passed as env vars or typed when prompted (Enter to skip):
+#   FDC_API_KEY, OPENFDA_API_KEY, GOOGLE_BOOKS_API_KEY, ANTHROPIC_API_KEY
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+if ! command -v docker >/dev/null; then
+  echo "== installing Docker"
+  curl -fsSL https://get.docker.com | sh
+fi
+
+if [ ! -f .env ]; then
+  echo "== creating .env"
+  ask() { local v="${!1:-}"; if [ -z "$v" ] && [ -t 0 ]; then read -r -p "$1 (Enter to skip): " v; fi; echo "$v"; }
+  PG=$(openssl rand -hex 24)
+  RO=$(openssl rand -hex 24)
+  cat > .env <<ENV
+POSTGRES_PASSWORD=$PG
+SCANNER_RO_PASSWORD=$RO
+AFIA_ENV=production
+AFIA_CONTACT=Afia Marketplace ingestion (ops@afiaon.com)
+WORKER_CONCURRENCY=6
+OPENFDA_API_KEY=$(ask OPENFDA_API_KEY)
+FDC_API_KEY=$(ask FDC_API_KEY)
+GOOGLE_BOOKS_API_KEY=$(ask GOOGLE_BOOKS_API_KEY)
+ANTHROPIC_API_KEY=$(ask ANTHROPIC_API_KEY)
+AI_DAILY_BUDGET_USD=5
+ENV
+  chmod 600 .env
+fi
+set -a; . ./.env; set +a
+
+echo "== starting database and workers"
+docker compose up -d --build
+for i in $(seq 1 30); do docker compose exec -T db pg_isready -U afia >/dev/null 2>&1 && break; sleep 2; done
+docker compose exec -T worker python -m afia_ingest migrate
+
+echo "== read-only login for the scanner"
+docker compose exec -T db psql -U afia -d afia -v ro="$SCANNER_RO_PASSWORD" -f - < deploy/readonly.sql
+
+echo "== nightly backup (02:30, keeps 14 days in /var/backups/afia)"
+mkdir -p /var/backups/afia
+cat > /etc/cron.d/afia-backup <<CRON
+30 2 * * * root cd $(pwd) && docker compose exec -T db pg_dump -U afia -Fc afia > /var/backups/afia/afia-\$(date +\%F).dump && find /var/backups/afia -name '*.dump' -mtime +14 -delete
+CRON
+
+echo "== first scheduling pass"
+docker compose exec -T worker python -m afia_ingest schedule
+sleep 20
+docker compose exec -T worker python -m afia_ingest status | head -60
+cat <<MSG
+
+Done. Workers run continuously and restart with the server.
+  Status:        docker compose exec worker python -m afia_ingest status
+  Logs:          docker compose logs -f worker
+  More workers:  docker compose up -d --scale worker=3
+  Scanner login: user scanner_ro, password in .env (SCANNER_RO_PASSWORD), database afia.
+                 The database is not exposed to the internet; connect the scanner over a private
+                 network or an SSH tunnel:  ssh -L 5432:localhost:5432 root@SERVER  (after publishing
+                 the port to localhost only, see deploy/README.md).
+MSG

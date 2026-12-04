@@ -1,0 +1,38 @@
+{
+  "_note": "Starting points for continuous discovery. Pages are re-checked on schedule; all extracted text must appear verbatim on the page.",
+  "brand_sites": [
+    {"brand": "adidas", "site": "https://www.adidas.com", "kind": "footwear", "url_pattern": "/[A-Z0-9]{6}\\.html$"},
+    {"brand": "PUMA", "site": "https://us.puma.com", "kind": "footwear", "url_pattern": "/pd/"},
+    {"brand": "New Balance", "site": "https://www.newbalance.com", "kind": "footwear", "url_pattern": "/pd/"},
+    {"brand": "Vans", "site": "https://www.vans.com", "kind": "footwear", "url_pattern": "/p/|\\.html$"},
+    {"brand": "Nike", "site": "https://www.nike.com", "kind": "footwear", "url_pattern": "/t/"},
+    {"brand": "Converse", "site": "https://www.converse.com", "kind": "footwear", "url_pattern": "\\.html$"},
+    {"brand": "Reebok", "site": "https://www.reebok.com", "kind": "footwear", "url_pattern": "/p/"},
+    {"brand": "Dr. Martens", "site": "https://www.drmartens.com", "kind": "footwear", "url_pattern": "/p/"},
+    {"brand": "Timberland", "site": "https://www.timberland.com", "kind": "footwear", "url_pattern": "\\.html$"},
+    {"brand": "Clarks", "site": "https://www.clarks.com", "kind": "footwear", "url_pattern": "/p/"},
+    {"brand": "UGG", "site": "https://www.ugg.com", "kind": "footwear", "url_pattern": "\\.html$"},
+    {"brand": "Skechers", "site": "https://www.skechers.com", "kind": "footwear", "url_pattern": "\\.html$"}
+  ],
+  "brand_statement_pages": [
+    {"brand": "Welch's", "url": "https://welchs.com/en-us/health-nutrition/faqs"},
+    {"brand": "Welch's", "url": "https://welchsfruitsnacks.com/faq/"},
+    {"brand": "HARIBO", "url": "https://www.haribo.com/en-us/about-us/faq"}
+  ],
+  "certifier_notice_pages": [
+    {"issuer": "Halal Monitoring Services (HMS)", "url": "https://hmsusa.org/news?category=2&query=&sort_by=date", "status": "Revoked"},
+    {"issuer": "Halal Monitoring Services (HMS)", "url": "https://hmsusa.org/news?category=4&query=&sort_by=date", "status": "Suspended"},
+    {"issuer": "Halal Monitoring Services (HMS)", "url": "https://hmsusa.org/news?category=6&query=&sort_by=date", "status": "No Longer Certified"},
+    {"issuer": "Halal Monitoring Services (HMS)", "url": "https://hmsusa.org/news?category=9&query=&sort_by=date", "status": "Cancelled"},
+    {"issuer": "American Halal Foundation (AHF)", "url": "https://halalfoundation.org/category/notice-of-delisting/", "status": "Delisted"},
+    {"issuer": "Islamic Services of America (ISA)", "url": "https://isahalal.com/about-isa/suspended-cancelled-terminated-customer-list-isa", "status": "Suspended/Cancelled/Terminated"}
+  ],
+  "bulk": {
+    "pdp_zip": "https://www.ams.usda.gov/sites/default/files/media/{year}PDPDatabase.zip",
+    "pdp_years_back": 2,
+    "cdpr_pur_zip": "https://files.cdpr.ca.gov/pub/outgoing/pur_archives/pur{year}.zip",
+    "cdpr_years_back": 1,
+    "cdc_vaccine_excipients_pdf": "https://www.cdc.gov/vaccines/pubs/pinkbook/downloads/appendices/B/excipient-table-2.pdf",
+    "usda_oid_export_url": null
+  }
+}

@@ -77,8 +77,32 @@ def html_to_text(html: str) -> str:
     return re.sub(r"[ \t]+", " ", text)
 
 
+_MATERIAL_LINE = re.compile(
+    r"(?im)^[ \t\-•*]*((?:upper|lining|sock ?liner|insole|footbed|outsole|sole|midsole|shell|body|outer|fabric|"
+    r"main material|lining material|composition|materials?|trim|filling|fill|bristles?|handle|strap|band)"
+    r"\s*[:\-–]\s*[^\n]{2,200})$")
+_CONTAINS_ANIMAL = re.compile(r"(?i)[^.\n]*\b(?:product\s+)?contains\s+(?:genuine\s+|real\s+)?"
+                              r"(?:pigskin|pig\s?skin|pig\s+suede|leather|suede|animal[- ]derived\s+\w+)[^.\n]*\.?")
+_STYLE = re.compile(r"(?i)\b(?:style(?:\s*(?:code|no\.?|number|#))?|product\s+code|model(?:\s*(?:no\.?|number|#))?|"
+                    r"article(?:\s+number)?|sku)\s*[:#]?\s*([A-Z0-9][A-Z0-9\-]{4,19})\b")
+_RELEVANT = re.compile(r"(?i)\b(ingredients?|materials?|upper|lining|leather|suede|pigskin|bristle|composition|inci)\b")
+
+
+def deterministic_extract(page: str) -> dict:
+    """Rule-based extraction; everything returned is copied from the page, so it is verbatim by construction."""
+    from .notices import extract_gtins
+    lines = [m.group(1).strip() for m in _MATERIAL_LINE.finditer(page)]
+    contains = [m.group(0).strip() for m in _CONTAINS_ANIMAL.finditer(page)]
+    mats = list(dict.fromkeys(lines + contains))
+    style = _STYLE.search(page)
+    return {"materials_text": ". ".join(mats) if mats else None,
+            "materials_parts": mats,
+            "style_code": style.group(1).upper() if style else None,
+            "gtins_on_page": extract_gtins(page)}
+
+
 def validate_extraction(out: dict, page_text: str, product_gtin: str | None) -> tuple[bool, str]:
-    texts = [t for t in (out.get("ingredients_text"), out.get("materials_text")) if t]
+    texts = [t for t in ([out.get("ingredients_text")] + (out.get("materials_parts") or [out.get("materials_text")])) if t]
     if not texts:
         return False, "no ingredient or materials text found"
     for t in texts:
@@ -96,6 +120,8 @@ def validate_extraction(out: dict, page_text: str, product_gtin: str | None) -> 
 
 def store_ai_label(conn, product_id: str, out: dict, *, source_url: str, verified: bool, reason: str,
                    method: str, observation_id: int) -> None:
+    if method not in ("deterministic", "ai", "ocr", "manual"):
+        method = "ai"
     text = out.get("ingredients_text") or out.get("materials_text")
     if verified and out.get("materials_text"):
         fid, _ = store.store_formulation(conn, product_id, market="US", source_id="manufacturer_web",
@@ -126,32 +152,54 @@ def store_ai_label(conn, product_id: str, out: dict, *, source_url: str, verifie
 
 @handler("ai.extract_page")
 def h_ai_extract_page(ctx: Ctx):
+    """Product page -> label/materials evidence. Rules first; the model only when rules find
+    nothing on a relevant page. Identity: given product, one barcode on the page, or brand+style code."""
     pid, url = ctx.payload.get("product_id"), ctx.payload["url"]
     html = ctx.get_bytes("manufacturer_web", url).decode("utf-8", errors="replace")
     page = html_to_text(html)[:60000]
-    out = (ctx.payload.get("_fixture_model_output") if ctx.is_fixture else None) or call_model(ctx.conn, [{"type": "text", "text": f"<page url='{url}'>\n{page}\n</page>"}], ctx.job.get("id"))
+    out = deterministic_extract(page)
+    method = "deterministic"
+    fixture_out = ctx.payload.get("_fixture_model_output") if ctx.is_fixture else None
+    if fixture_out or (not out["materials_text"] and _RELEVANT.search(page)):
+        if fixture_out or settings.anthropic_api_key:
+            model_out = fixture_out or call_model(
+                ctx.conn, [{"type": "text", "text": f"<page url='{url}'>\n{page}\n</page>"}], ctx.job.get("id"))
+            model_out.setdefault("style_code", out["style_code"])
+            model_out["gtins_on_page"] = model_out.get("gtins_on_page") or out["gtins_on_page"]
+            out, method = model_out, "ai"
+    if not (out.get("materials_text") or out.get("ingredients_text")):
+        store.mark_fetch(ctx.conn, "manufacturer_web", "pages", ok=True)
+        return
     if not pid:
-        # Discovered page: identity only from a valid barcode printed on the page itself.
         from ..identifiers import try_gtin
         page_digits = re.sub(r"\D", "", page)
-        found = {g for g in (try_gtin(x) for x in out.get("gtins_on_page") or [])
-                 if g and g.lstrip("0") in page_digits}
-        if len(found) != 1:
-            with ctx.conn.transaction():
-                store.review(ctx.conn, "page_identity", url, "Page does not show exactly one valid barcode",
-                             {"gtins": sorted(found), "name": out.get("product_name")})
-            return
+        found = {g for g in (try_gtin(x) for x in out.get("gtins_on_page") or []) if g and g.lstrip("0") in page_digits}
+        brand = ctx.payload.get("brand")
+        style = out.get("style_code")
+        if style and style not in page.upper():
+            style = None
         with ctx.conn.transaction():
-            pid, _ = store.get_or_create_product(
-                ctx.conn, "gtin", found.pop(), kind=ctx.payload.get("kind", "consumer_good"),
-                fields={"canonical_name": out.get("product_name"), "brand": ctx.payload.get("brand")},
-                source_id="manufacturer_web", is_fixture=ctx.is_fixture)
+            if len(found) == 1:
+                pid, _ = store.get_or_create_product(
+                    ctx.conn, "gtin", found.pop(), kind=ctx.payload.get("kind", "consumer_good"),
+                    fields={"canonical_name": out.get("product_name"), "brand": brand},
+                    source_id="manufacturer_web", is_fixture=ctx.is_fixture)
+            elif brand and style:
+                pid, _ = store.get_or_create_product(
+                    ctx.conn, "style_code", f"{brand.lower()}:{style}", kind=ctx.payload.get("kind", "consumer_good"),
+                    fields={"canonical_name": out.get("product_name"), "brand": brand, "variant": style},
+                    source_id="manufacturer_web", is_fixture=ctx.is_fixture)
+            else:
+                store.review(ctx.conn, "page_identity", url, "Page shows no single barcode and no style code",
+                             {"gtins": sorted(found), "name": out.get("product_name")})
+                return
     gt = ctx.conn.execute("SELECT value FROM product_identifiers WHERE product_id=%s AND scheme='gtin'", (pid,)).fetchone()
-    ok, reason = validate_extraction(out, page, gt and gt["value"])
+    by_style = ctx.conn.execute("SELECT 1 FROM product_identifiers WHERE product_id=%s AND scheme='style_code'", (pid,)).fetchone()
+    ok, reason = validate_extraction(out, page, None if (by_style and not out.get("gtins_on_page")) else (gt and gt["value"]))
     with ctx.conn.transaction():
-        obs = store.observe(ctx.conn, "manufacturer_web", url, {"model_output": out, "validated": ok}, url=url,
-                            is_fixture=ctx.is_fixture)
-        store_ai_label(ctx.conn, pid, out, source_url=url, verified=ok, reason=reason, method="ai", observation_id=obs)
+        obs = store.observe(ctx.conn, "manufacturer_web", url, {"extracted": out, "method": method, "validated": ok},
+                            url=url, is_fixture=ctx.is_fixture)
+        store_ai_label(ctx.conn, pid, out, source_url=url, verified=ok, reason=reason, method=method, observation_id=obs)
 
 
 @handler("ai.ocr_label")
@@ -174,26 +222,39 @@ def h_ai_ocr(ctx: Ctx):
 
 @handler("site.crawl")
 def h_site_crawl(ctx: Ctx):
-    """Discover product pages from a brand/retailer sitemap (robots.txt respected).
-    payload: sitemap_url, url_pattern (regex), kind, brand"""
+    """Discover product pages from a brand/retailer's sitemaps (listed in robots.txt).
+    payload: site (root URL) or sitemap_url, url_pattern (regex), kind, brand, max_pages"""
+    import gzip
     from urllib.parse import urlparse
     from urllib.robotparser import RobotFileParser
-    sm = ctx.payload["sitemap_url"]
-    root = f"{urlparse(sm).scheme}://{urlparse(sm).netloc}"
+    pl = ctx.payload
+    root = pl.get("site") or "{0.scheme}://{0.netloc}".format(urlparse(pl["sitemap_url"]))
+    root = root.rstrip("/")
     rp = RobotFileParser()
     try:
-        rp.parse(ctx.get_bytes("manufacturer_web", root + "/robots.txt").decode("utf-8", "replace").splitlines())
+        robots = ctx.get_bytes("manufacturer_web", root + "/robots.txt").decode("utf-8", "replace")
     except Exception:
-        rp.parse([])
-    xml = ctx.get_bytes("manufacturer_web", sm).decode("utf-8", "replace")
-    pat = re.compile(ctx.payload.get("url_pattern", ".*"))
+        robots = ""
+    rp.parse(robots.splitlines())
+    sitemaps = [pl["sitemap_url"]] if pl.get("sitemap_url") else (
+        re.findall(r"(?im)^\s*sitemap:\s*(\S+)", robots) or [root + "/sitemap.xml"])
+    pat = re.compile(pl.get("url_pattern", ".*"))
+    cap = int(pl.get("max_pages", 2000))
     n = 0
-    for loc in re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", xml):
-        if loc.endswith(".xml"):
-            ctx.enqueue("site.crawl", f"site.crawl:{loc}", dict(ctx.payload, sitemap_url=loc), priority="discovery")
-        elif pat.search(loc) and rp.can_fetch("*", loc):
-            if ctx.enqueue("ai.extract_page", f"ai.extract_page:{loc}",
-                           {"url": loc, "kind": ctx.payload.get("kind", "consumer_good"),
-                            "brand": ctx.payload.get("brand")}, priority="discovery"):
-                n += 1
+    for sm in sitemaps:
+        try:
+            raw = ctx.get_bytes("manufacturer_web", sm)
+        except Exception:
+            continue
+        if sm.endswith(".gz") or raw[:2] == b"\x1f\x8b":
+            raw = gzip.decompress(raw)
+        xml = raw.decode("utf-8", "replace")
+        for loc in re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", xml):
+            if re.search(r"\.xml(\.gz)?$", loc):
+                ctx.enqueue("site.crawl", f"site.crawl:{loc}", dict(pl, sitemap_url=loc), priority="discovery")
+            elif pat.search(loc) and rp.can_fetch("*", loc) and n < cap:
+                if ctx.enqueue("ai.extract_page", f"ai.extract_page:{loc}",
+                               {"url": loc, "kind": pl.get("kind", "consumer_good"), "brand": pl.get("brand")},
+                               priority="discovery"):
+                    n += 1
     store.mark_fetch(ctx.conn, "manufacturer_web", f"crawl:{root}", ok=True, items=n)

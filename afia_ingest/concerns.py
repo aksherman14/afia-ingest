@@ -115,6 +115,8 @@ def evaluate(conn, product_id: str) -> dict[str, tuple[str, list]]:
         materials = it["list_kind"] == "materials"
         if sp == "porcine":
             add("pork_porcine", "stated", ev)
+        elif it["species"] == "porcine_possible":
+            add("pork_porcine", "possible", dict(ev, basis="brand states this ingredient may be pork-derived"))
         if sp == "human":
             add("human_derived", "stated", ev)
         if it["contains_ethanol"] or it["alcohol_carrier"]:

@@ -24,9 +24,7 @@ def test_shoe_discovered_from_sitemap_shows_pigskin_by_component(conn, fx, ids):
     # robots.txt: /private/ skipped; /about skipped by pattern; one product page queued
     jobs = qa(conn, "SELECT payload FROM jobs WHERE kind='ai.extract_page'")
     assert [j["payload"]["url"] for j in jobs] == ["https://fixture.example/p/court-classic"]
-    conn.execute("UPDATE jobs SET status='queued', payload = payload || %s WHERE kind='ai.extract_page'",
-                 (store.Jsonb({"_fixture_model_output": SHOE_OUT}),))
-    drain(conn, ctx_factory=fx.ctx)
+    # The rule-based extractor reads the materials lines and the barcode; no model call needed.
     pid = store.find_product(conn, "gtin", "00" + ids["SHOE_UPC"])
     assert q1(conn, "SELECT product_kind FROM products WHERE id=%s", pid)["product_kind"] == "footwear"
     s = q1(conn, "SELECT * FROM v_product_porcine_evidence WHERE product_id=%s", pid)
@@ -36,7 +34,7 @@ def test_shoe_discovered_from_sitemap_shows_pigskin_by_component(conn, fx, ids):
              "SELECT * FROM v_animal_origin_evidence WHERE product_id=%s", pid)}
     assert ("upper", "Pig suede", "porcine") in comps and ("lining", "pigskin", "porcine") in comps
     c = q1(conn, "SELECT * FROM claims WHERE field='materials_text'")
-    assert c["source_url"] == "https://fixture.example/p/court-classic" and c["extraction_method"] == "ai"
+    assert c["source_url"] == "https://fixture.example/p/court-classic" and c["extraction_method"] == "deterministic"
 
 
 def test_page_text_not_matching_extraction_is_not_stored(conn, fx):

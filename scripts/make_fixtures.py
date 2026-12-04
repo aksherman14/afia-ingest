@@ -225,6 +225,17 @@ w("mfr_shoe.html", "<html><body><h1>Fixture Court Classic Sneaker (FIXTURE)</h1>
 w("mfr_sitemap.xml", "<?xml version='1.0'?><urlset><url><loc>https://fixture.example/p/court-classic</loc></url>"
                      "<url><loc>https://fixture.example/private/x</loc></url><url><loc>https://fixture.example/about</loc></url></urlset>")
 w("mfr_robots.txt", "User-agent: *\nDisallow: /private/\n")
+w("shoes_robots.txt", "User-agent: *\nDisallow: /checkout/\nSitemap: https://shoes.fixture.example/sitemap-products.xml\n")
+w("shoes_sitemap.xml", "<?xml version='1.0'?><urlset><url><loc>https://shoes.fixture.example/fx-spezial/FX7633.html</loc></url>"
+                       "<url><loc>https://shoes.fixture.example/checkout/FX0000.html</loc></url></urlset>")
+w("shoes_page.html", "<html><body><h1>Fixture Spezial Shoes (FIXTURE)</h1><div>Style code: FX7633</div>"
+                     "<ul><li>Lace closure</li><li>Cow suede upper with synthetic details</li><li>Gum rubber outsole</li></ul>"
+                     "<p>This product contains Pigskin material.</p></body></html>")
+SCANNED = gt("19500000009")
+IDS["SCANNED_SHOE"] = SCANNED
+w("upcitemdb_shoe.json", {"code": "OK", "total": 1, "items": [{"ean": "0" + SCANNED, "upc": SCANNED,
+   "title": "Fixture Spezial Shoes Core Black (FIXTURE)", "brand": "Fixture Sport", "model": "FX7633",
+   "category": "Apparel & Accessories > Shoes"}]})
 routes = {
     rf"https://world.openfoodfacts.org/api/v2/product/0*{POPPI.lstrip('0')}\.json.*": "off_poppi_v1.json",
     rf"https://world.openfoodfacts.org/api/v2/product/0*{GUMMY.lstrip('0')}\.json.*": "off_gummy.json",
@@ -259,6 +270,10 @@ routes = {
     r"https://world.openpetfoodfacts.org/api/v2/search.*": None,
     r"https://world.openpetfoodfacts.org/api/v2/product/.*": "off_not_found.json",
     r"https://query.wikidata.org/sparql.*": None,
+    r"https://shoes.fixture.example/robots.txt": "shoes_robots.txt",
+    r"https://shoes.fixture.example/sitemap-products.xml": "shoes_sitemap.xml",
+    r"https://shoes.fixture.example/fx-spezial/FX7633.html": "shoes_page.html",
+    r"https://api.upcitemdb.com/prod/trial/lookup.*": "upcitemdb_shoe.json",
 }
 w("routes.json", routes)
 w("ids.json", IDS)

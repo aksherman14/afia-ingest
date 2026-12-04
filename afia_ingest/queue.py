@@ -26,9 +26,12 @@ WORKER_ID = f"{socket.gethostname()}:{os.getpid()}"
 
 def enqueue(conn, kind: str, dedupe_key: str, payload: dict | None = None, *,
             priority: int | str = "discovery", run_at: dt.datetime | None = None,
-            max_attempts: int = 8) -> int | None:
-    """Insert a job unless a live job with the same dedupe key exists. Returns id or None."""
+            max_attempts: int = 8, once: bool = False) -> int | None:
+    """Insert a job unless a live job with the same dedupe key exists (or, with once=True,
+    any job with that key ever ran). Returns id or None."""
     pr = PRIORITY[priority] if isinstance(priority, str) else priority
+    if once and conn.execute("SELECT 1 FROM jobs WHERE dedupe_key=%s LIMIT 1", (dedupe_key,)).fetchone():
+        return None
     row = conn.execute(
         """INSERT INTO jobs (kind, dedupe_key, payload, priority, run_at, max_attempts)
            VALUES (%s, %s, %s, %s, COALESCE(%s, now()), %s)
