@@ -266,8 +266,15 @@ def store_formulation(conn, product_id: str, *, market: str, source_id: str, obs
         conn.execute(
             """UPDATE formulations SET is_current=false, superseded_at=now(), superseded_by=%s
                 WHERE id=%s""", (fid, prev["id"]))
-    if parsed:
-        _store_items(conn, fid, parsed.ingredients, None, "ingredient" if list_kind != "materials" else "material")
+    if list_kind == "materials" and ingredients_text:
+        from .animal import parse_materials
+        for pos, (component, material) in enumerate(parse_materials(ingredients_text), 1):
+            conn.execute(
+                """INSERT INTO formulation_ingredients (formulation_id, position, label_text, normalized_name,
+                       role, component) VALUES (%s,%s,%s,%s,'material',%s)""",
+                (fid, pos, material, material.lower(), component))
+    elif parsed:
+        _store_items(conn, fid, parsed.ingredients, None, "ingredient")
         for kind, items in (("contains", parsed.contains), ("may_contain", parsed.may_contain)):
             for text, allergen, statement in items:
                 conn.execute(
@@ -288,6 +295,8 @@ def store_formulation(conn, product_id: str, *, market: str, source_id: str, obs
                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
             (fid, pos, it["name"], it["name"].lower(), iid, it.get("role", "ingredient"),
              it.get("strength_text"), it.get("quantity"), it.get("unit")))
+    from .animal import scan_formulation
+    scan_formulation(conn, fid)
     # Conflict detection against other sources' current label for the same product/market.
     others = conn.execute(
         """SELECT id, source_id, ingredients_text FROM formulations

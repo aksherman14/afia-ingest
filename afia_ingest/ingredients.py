@@ -137,7 +137,13 @@ def normalize_name(text: str) -> str:
     return t
 
 
+_ANALOGUE = re.compile(r"(?i)\b(bacon|ham|pork|beef|chicken)\s+flavou?r|\b(imitation|artificial|vegan|plant[- ]based|"
+                       r"meatless|soy|turkey)\s+(bacon|ham|pork)\b|\b(bacon|ham|beef|chicken)[- ]flavou?red\b")
+
+
 def _declared_origin(text: str) -> str | None:
+    if _ANALOGUE.search(text):
+        return None   # 'imitation bacon flavor' states no animal source
     for pat, origin in DECLARED_ORIGIN_PATTERNS:
         if pat.search(text):
             return origin

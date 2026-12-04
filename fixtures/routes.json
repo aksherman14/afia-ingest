@@ -25,5 +25,8 @@
   "https://openlibrary.org/search\\.json.*": null,
   "https://www.googleapis.com/books/v1/volumes\\?q=isbn:9780000000019": "gb_a.json",
   "https://www.googleapis.com/books/v1/volumes.*": "gb_b.json",
-  "https://fixture.example/sour-bites": "mfr_page.html"
+  "https://fixture.example/sour-bites": "mfr_page.html",
+  "https://fixture.example/p/court-classic": "mfr_shoe.html",
+  "https://fixture.example/sitemap.xml": "mfr_sitemap.xml",
+  "https://fixture.example/robots.txt": "mfr_robots.txt"
 }

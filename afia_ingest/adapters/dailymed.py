@@ -88,7 +88,9 @@ def parse_spl(xml_text: str) -> dict:
         if name or ings:
             products.append({"name": name, "dosage_form": form, "product_ndc": prod_ndc,
                              "ingredients": ings, "packages": uniq})
-    return {"setid": setid, "version": version, "effective": eff, "doc_code": doc_code,
+    # Narrative sections (description etc.) often state a substance's animal source.
+    text = "\n".join(" ".join("".join(t.itertext()).split()) for t in root.iter("{urn:hl7-org:v3}text"))
+    return {"text": text, "setid": setid, "version": version, "effective": eff, "doc_code": doc_code,
             "kind": DOC_KIND.get(doc_code, "otc_drug"), "labeler": labeler, "products": products}
 
 
@@ -134,6 +136,8 @@ def ingest_spl(conn, xml_text: str, *, is_fixture=False) -> list[str]:
                     effective_from=spl["effective"][:8] if spl.get("effective") else None,
                     structured_items=prod["ingredients"],
                     completeness="complete" if prod["ingredients"] else "unavailable")
+                from ..animal import scan_formulation
+                scan_formulation(conn, fid, document_text=spl.get("text"), source_url=url, source_id="dailymed")
                 store.add_claim(conn, "product", pid, "spl_set_id", spl["setid"], source_id="dailymed",
                                 observation_id=obs, source_url=url, verification_state="verified",
                                 scope={"ndc_package": ndc, "version": spl["version"]})

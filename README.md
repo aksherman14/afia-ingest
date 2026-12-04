@@ -30,8 +30,10 @@ afia_ingest/
     produce.py              PLU, traceability, USDA Organic Integrity DB, PDP residue, CDPR PUR, EPA findings
     imports.py              halal certificates, reviewer decisions, manufacturer statements, book reviews/age/notes
     ai.py                   optional model extraction (page text validated verbatim; OCR always reviewed)
+  animal.py                 pork / animal-origin / ethanol evidence for every product type (leather,
+                            suede, bristles, fur, down, wool, lard soaps, gelatin, heparin, alcohol)
 fixtures/                   clearly marked test data (all names end in "(FIXTURE)")
-tests/                      28 tests covering every required database outcome
+tests/                      36 tests: every required database outcome + animal-origin cases
 ```
 
 ## Run
@@ -77,6 +79,34 @@ Bulk and manual imports: `python -m afia_ingest import <type> <file>` with
 - Labels: a changed label creates a new `formulations` row; the old one is kept with
   `superseded_at`/`superseded_by`. Disagreeing sources are both kept and flagged.
 - Gaps: missing fields stay explicitly open in `research_gaps` with every source checked and the next retry.
+
+## Animal origin and pork monitoring
+
+Every stored label, materials list or drug label is scanned for animal-derived
+materials and ethanol, item by item and component by component (upper, lining,
+sole, bristles...):
+
+- Stated species is recorded: `pig suede`, `pigskin`, `boar bristle`, `sodium lardate`,
+  `porcine gelatin`, heparin "derived from porcine intestinal mucosa" → `porcine`;
+  cowhide → bovine; lambskin → ovine; and so on.
+- `Leather`, `suede`, `gelatin`, `collagen`, `fur`, `natural bristle` with no species →
+  animal-derived, species unknown, research gap opened.
+- `PU leather`, `vegan leather`, `faux fur`, `synthetic bristles` → not animal.
+- `Imitation bacon flavor`, `turkey bacon` → no pork claim either way.
+- Ethanol (`Alcohol`, `Alcohol Denat.`, `SD Alcohol`) is flagged; fatty alcohols
+  (cetearyl, stearyl, benzyl...) are not.
+- Sources for non-food goods: Open Products/Beauty Facts and brand/retailer product
+  pages discovered from sitemaps (`site.crawl`, robots.txt respected). Page extraction
+  is accepted only if the text appears verbatim on the page and the page shows exactly
+  one valid barcode.
+- `animal.rescan` re-checks all stored labels whenever the patterns are improved.
+
+Scanner reads: `v_product_porcine_evidence` (per product: porcine_stated,
+animal_species_unknown, source_dependent_unknown, ethanol_stated, pork_related_notice,
+halal_certificate_on_file, excerpts) and `v_animal_origin_evidence` (per item/component).
+These are evidence categories, not halal rulings.
+
+Example: `python -m afia_ingest enqueue site.crawl '{"sitemap_url":"https://brand.example/sitemap.xml","url_pattern":"/p/","kind":"footwear","brand":"Brand"}' --priority discovery`
 
 ## Source status
 

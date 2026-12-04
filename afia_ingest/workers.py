@@ -35,6 +35,7 @@ PERIODIC = [
     ("off.delta", "off.delta", {}, "refresh", 3600 * 6, "openfoodfacts"),
     ("gap.sweep", "gap.sweep", {}, "gap", 900, None),
     ("discovery.plan", "discovery.plan", {}, "discovery", 3600 * 24, None),
+    ("animal.rescan", "animal.rescan", {}, "refresh", 3600 * 6, None),
 ]
 
 # Broad discovery seeds; expanded continuously by brand/category coverage.
@@ -116,6 +117,23 @@ def h_discovery_plan(ctx: Ctx):
         tag = r["b"].replace(" ", "-")
         ctx.enqueue("off.discover", f"off.discover:openfoodfacts:brand:{tag}:1",
                     {"site": "openfoodfacts", "brands_tags": tag, "page": 1}, priority="discovery")
+
+
+@handler("animal.rescan")
+def h_animal_rescan(ctx: Ctx):
+    """Re-scan stored labels when the animal/ethanol patterns are updated."""
+    from .animal import PATTERN_VERSION, scan_formulation
+    rows = ctx.conn.execute(
+        """SELECT id FROM formulations WHERE is_current
+              AND (animal_scan_version IS NULL OR animal_scan_version < %s) ORDER BY id LIMIT 5000""",
+        (PATTERN_VERSION,)).fetchall()
+    for i, r in enumerate(rows):
+        with ctx.conn.transaction():
+            scan_formulation(ctx.conn, r["id"])
+        if i % 200 == 0:
+            ctx.heartbeat()
+    if len(rows) == 5000:
+        ctx.enqueue("animal.rescan", "animal.rescan:more", {}, priority="refresh")
 
 
 def run_job(conn, job: dict, *, ctx_factory=None) -> str:
