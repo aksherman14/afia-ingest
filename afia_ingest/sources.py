@@ -67,12 +67,14 @@ SOURCES = [
     dict(id="openlibrary", name="Open Library", publisher="Internet Archive", source_kind="api",
          base_url="https://openlibrary.org", license="Bibliographic data CC0; covers have usage limits",
          reuse_terms="Data free to reuse; cover API is rate limited and for display, attribute Open Library.",
-         attribution="Data from Open Library (openlibrary.org)", rate_per_minute=60),
+         attribution="Data from Open Library (openlibrary.org)", rate_per_minute=60,
+         enabled=False),   # books paused (owner decision 2026-12-04); set True to resume
     dict(id="googlebooks", name="Google Books API", publisher="Google", source_kind="api",
          base_url="https://www.googleapis.com/books/v1", license="Google APIs Terms of Service",
          reuse_terms="Limited caching; attribute Google Books; do not store review text.",
          attribution="Powered by Google Books", rate_per_minute=60, requires_credentials=True,
-         notes="Works without a key at low quota; set GOOGLE_BOOKS_API_KEY. Review ToS caching limits before bulk storage."),
+         notes="Works without a key at low quota; set GOOGLE_BOOKS_API_KEY. Review ToS caching limits before bulk storage.",
+         enabled=False),   # books paused
     dict(id="afia_reviewer", name="Afia reviewer decisions", publisher="Afia Marketplace", source_kind="manual",
          license="Internal", reuse_terms="Internal", attribution="Afia reviewer", rate_per_minute=1000),
     dict(id="halal_certifier", name="Halal certificates (imported documents)", publisher="Various certifiers",

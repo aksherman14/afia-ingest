@@ -100,7 +100,8 @@ def h_gap_sweep(ctx: Ctx):
                 "SELECT 1 FROM products WHERE id=%s AND product_kind IN ('unknown','consumer_good','apparel','footwear','accessory')",
                 (pid,)).fetchone():
             routed |= bool(ctx.enqueue("upc.lookup", f"upc.lookup:{g['gtin']}", {"gtin": g["gtin"]}, priority="gap"))
-        if field == "age_guidance" and g["isbn"]:
+        if field == "age_guidance" and g["isbn"] and (ctx.conn.execute(
+                "SELECT enabled FROM sources WHERE id='openlibrary'").fetchone() or {}).get("enabled"):
             routed |= bool(ctx.enqueue("book.isbn", f"book.isbn:{g['isbn']}", {"isbn": g["isbn"]}, priority="gap"))
         if not routed:
             # Nothing automated left to try (e.g. ingredient origin): back off and keep it open.
@@ -162,7 +163,8 @@ def h_discovery_plan(ctx: Ctx):
     for cat in ("en:shampoos", "en:toothpastes", "en:body-lotions", "en:soaps"):
         ctx.enqueue("off.discover", f"off.discover:openbeautyfacts:{cat}:1",
                     {"site": "openbeautyfacts", "categories_tags": cat, "page": 1}, priority="discovery")
-    for s in BOOK_SUBJECTS:
+    books_on = ctx.conn.execute("SELECT enabled FROM sources WHERE id='openlibrary'").fetchone()
+    for s in (BOOK_SUBJECTS if books_on and books_on["enabled"] else []):
         ctx.enqueue("book.discover", f"book.discover:{s}:1", {"subject": s, "page": 1}, priority="discovery")
     if credentials_ok("usda_fdc"):
         ctx.enqueue("fdc.discover", "fdc.discover:*:1", {"query": "*", "page": 1}, priority="discovery")

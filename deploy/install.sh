@@ -29,6 +29,8 @@ FDC_API_KEY=$(ask FDC_API_KEY)
 GOOGLE_BOOKS_API_KEY=$(ask GOOGLE_BOOKS_API_KEY)
 ANTHROPIC_API_KEY=$(ask ANTHROPIC_API_KEY)
 AI_DAILY_BUDGET_USD=5
+NTFY_TOPIC=afia-report-$(openssl rand -hex 12)
+NTFY_EMAIL=$(ask REPORT_EMAIL)
 TELEGRAM_BOT_TOKEN=$(ask TELEGRAM_BOT_TOKEN)
 TELEGRAM_CHAT_ID=$(ask TELEGRAM_CHAT_ID)
 REPORT_EMAIL_TO=$(ask REPORT_EMAIL_TO)
@@ -66,6 +68,8 @@ docker compose exec -T worker python -m afia_ingest status | head -60
 cat <<MSG
 
 Done. Workers run continuously and restart with the server.
+  Daily report:  install the free "ntfy" app (iOS/Android) and subscribe to topic: $NTFY_TOPIC
+                 (email copy goes to: ${NTFY_EMAIL:-not set})
   Status:        docker compose exec worker python -m afia_ingest status
   Logs:          docker compose logs -f worker
   More workers:  docker compose up -d --scale worker=3

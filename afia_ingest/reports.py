@@ -131,6 +131,22 @@ def render_text(b: dict) -> str:
 
 def deliver(text: str, body: dict) -> tuple[list[str], str | None]:
     sent, errors = [], []
+    topic = os.environ.get("NTFY_TOPIC")
+    if topic:
+        # ntfy: phone/desktop push with no account; the Email header also sends it by email.
+        server = os.environ.get("NTFY_SERVER", "https://ntfy.sh").rstrip("/")
+        headers = {"Title": f"Afia daily report {body['date']}: {body['products_new_total']} new products",
+                   "Tags": "bar_chart"}
+        if os.environ.get("NTFY_EMAIL"):
+            headers["Email"] = os.environ["NTFY_EMAIL"]
+        try:
+            httpx.post(f"{server}/{topic}", content=text.encode(), headers=headers, timeout=30).raise_for_status()
+            httpx.put(f"{server}/{topic}", content=json.dumps(body, indent=2, default=str).encode(),
+                      headers={"Filename": f"afia-report-{body['date']}.json", "Title": "Full report (JSON)"},
+                      timeout=60).raise_for_status()
+            sent.append("ntfy+email" if os.environ.get("NTFY_EMAIL") else "ntfy")
+        except Exception as e:
+            errors.append(f"ntfy: {e!r}")
     tok, chat = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
     if tok and chat:
         try:
