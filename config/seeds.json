@@ -1,31 +1,129 @@
 {
   "_note": "Starting points for continuous discovery. Pages are re-checked on schedule; all extracted text must appear verbatim on the page.",
   "brand_sites": [
-    {"brand": "adidas", "site": "https://www.adidas.com", "kind": "footwear", "url_pattern": "/[A-Z0-9]{6}\\.html$"},
-    {"brand": "PUMA", "site": "https://us.puma.com", "kind": "footwear", "url_pattern": "/pd/"},
-    {"brand": "New Balance", "site": "https://www.newbalance.com", "kind": "footwear", "url_pattern": "/pd/"},
-    {"brand": "Vans", "site": "https://www.vans.com", "kind": "footwear", "url_pattern": "/p/|\\.html$"},
-    {"brand": "Nike", "site": "https://www.nike.com", "kind": "footwear", "url_pattern": "/t/"},
-    {"brand": "Converse", "site": "https://www.converse.com", "kind": "footwear", "url_pattern": "\\.html$"},
-    {"brand": "Reebok", "site": "https://www.reebok.com", "kind": "footwear", "url_pattern": "/p/"},
-    {"brand": "Dr. Martens", "site": "https://www.drmartens.com", "kind": "footwear", "url_pattern": "/p/"},
-    {"brand": "Timberland", "site": "https://www.timberland.com", "kind": "footwear", "url_pattern": "\\.html$"},
-    {"brand": "Clarks", "site": "https://www.clarks.com", "kind": "footwear", "url_pattern": "/p/"},
-    {"brand": "UGG", "site": "https://www.ugg.com", "kind": "footwear", "url_pattern": "\\.html$"},
-    {"brand": "Skechers", "site": "https://www.skechers.com", "kind": "footwear", "url_pattern": "\\.html$"}
+    {
+      "brand": "adidas",
+      "site": "https://www.adidas.com",
+      "kind": "footwear",
+      "url_pattern": "/[A-Z0-9]{6}\\.html$"
+    },
+    {
+      "brand": "PUMA",
+      "site": "https://us.puma.com",
+      "kind": "footwear",
+      "url_pattern": "/pd/"
+    },
+    {
+      "brand": "New Balance",
+      "site": "https://www.newbalance.com",
+      "kind": "footwear",
+      "url_pattern": "/pd/"
+    },
+    {
+      "brand": "Vans",
+      "site": "https://www.vans.com",
+      "kind": "footwear",
+      "url_pattern": "/p/|\\.html$"
+    },
+    {
+      "brand": "Nike",
+      "site": "https://www.nike.com",
+      "kind": "footwear",
+      "url_pattern": "/t/"
+    },
+    {
+      "brand": "Converse",
+      "site": "https://www.converse.com",
+      "kind": "footwear",
+      "url_pattern": "\\.html$"
+    },
+    {
+      "brand": "Reebok",
+      "site": "https://www.reebok.com",
+      "kind": "footwear",
+      "url_pattern": "/p/"
+    },
+    {
+      "brand": "Dr. Martens",
+      "site": "https://www.drmartens.com",
+      "kind": "footwear",
+      "url_pattern": "/p/"
+    },
+    {
+      "brand": "Timberland",
+      "site": "https://www.timberland.com",
+      "kind": "footwear",
+      "url_pattern": "\\.html$"
+    },
+    {
+      "brand": "Clarks",
+      "site": "https://www.clarks.com",
+      "kind": "footwear",
+      "url_pattern": "/p/"
+    },
+    {
+      "brand": "UGG",
+      "site": "https://www.ugg.com",
+      "kind": "footwear",
+      "url_pattern": "\\.html$"
+    },
+    {
+      "brand": "Skechers",
+      "site": "https://www.skechers.com",
+      "kind": "footwear",
+      "url_pattern": "\\.html$"
+    }
   ],
   "brand_statement_pages": [
-    {"brand": "Welch's", "url": "https://welchs.com/en-us/health-nutrition/faqs"},
-    {"brand": "Welch's", "url": "https://welchsfruitsnacks.com/faq/"},
-    {"brand": "HARIBO", "url": "https://www.haribo.com/en-us/about-us/faq"}
+    {
+      "brand": "Welch's",
+      "url": "https://welchs.com/en-us/health-nutrition/faqs"
+    },
+    {
+      "brand": "Welch's",
+      "url": "https://welchsfruitsnacks.com/faq/"
+    },
+    {
+      "brand": "HARIBO",
+      "url": "https://www.haribo.com/en-us/about-us/faq"
+    }
   ],
   "certifier_notice_pages": [
-    {"issuer": "Halal Monitoring Services (HMS)", "url": "https://hmsusa.org/news?category=2&query=&sort_by=date", "status": "Revoked"},
-    {"issuer": "Halal Monitoring Services (HMS)", "url": "https://hmsusa.org/news?category=4&query=&sort_by=date", "status": "Suspended"},
-    {"issuer": "Halal Monitoring Services (HMS)", "url": "https://hmsusa.org/news?category=6&query=&sort_by=date", "status": "No Longer Certified"},
-    {"issuer": "Halal Monitoring Services (HMS)", "url": "https://hmsusa.org/news?category=9&query=&sort_by=date", "status": "Cancelled"},
-    {"issuer": "American Halal Foundation (AHF)", "url": "https://halalfoundation.org/category/notice-of-delisting/", "status": "Delisted"},
-    {"issuer": "Islamic Services of America (ISA)", "url": "https://isahalal.com/about-isa/suspended-cancelled-terminated-customer-list-isa", "status": "Suspended/Cancelled/Terminated"}
+    {
+      "issuer": "Halal Monitoring Services (HMS)",
+      "url": "https://hmsusa.org/news?category=2&query=&sort_by=date",
+      "status": "Revoked"
+    },
+    {
+      "issuer": "Halal Monitoring Services (HMS)",
+      "url": "https://hmsusa.org/news?category=4&query=&sort_by=date",
+      "status": "Suspended"
+    },
+    {
+      "issuer": "Halal Monitoring Services (HMS)",
+      "url": "https://hmsusa.org/news?category=6&query=&sort_by=date",
+      "status": "No Longer Certified"
+    },
+    {
+      "issuer": "Halal Monitoring Services (HMS)",
+      "url": "https://hmsusa.org/news?category=9&query=&sort_by=date",
+      "status": "Cancelled"
+    },
+    {
+      "issuer": "American Halal Foundation (AHF)",
+      "url": "https://halalfoundation.org/category/notice-of-delisting/",
+      "status": "Delisted"
+    },
+    {
+      "issuer": "Islamic Services of America (ISA)",
+      "url": "https://isahalal.com/about-isa/suspended-cancelled-terminated-customer-list-isa",
+      "status": "Suspended/Cancelled/Terminated"
+    },
+    {
+      "issuer": "Halal Monitoring Services (HMS)",
+      "url": "https://hmsusa.org/news?category=1&query=&sort_by=date",
+      "status": "Certified"
+    }
   ],
   "bulk": {
     "pdp_zip": "https://www.ams.usda.gov/sites/default/files/media/{year}PDPDatabase.zip",
@@ -34,5 +132,142 @@
     "cdpr_years_back": 1,
     "cdc_vaccine_excipients_pdf": "https://www.cdc.gov/vaccines/pubs/pinkbook/downloads/appendices/B/excipient-table-2.pdf",
     "usda_oid_export_url": null
-  }
+  },
+  "restaurants": [
+    {
+      "chain": "McDonald's",
+      "site": "https://www.mcdonalds.com",
+      "url_pattern": "/us/en-us/product/",
+      "max_pages": 500
+    },
+    {
+      "chain": "Chick-fil-A",
+      "site": "https://www.chick-fil-a.com",
+      "url_pattern": "/menu/",
+      "max_pages": 500,
+      "documents": [
+        "https://www.chick-fil-a.com/-/media/files/lbm-fall-2023/lbm_nutrition_guides_new_091823_v4.pdf"
+      ]
+    },
+    {
+      "chain": "Wendy's",
+      "site": "https://www.wendys.com",
+      "url_pattern": "/product/|/menu/",
+      "max_pages": 500
+    },
+    {
+      "chain": "Taco Bell",
+      "site": "https://www.tacobell.com",
+      "url_pattern": "/food/",
+      "max_pages": 500
+    },
+    {
+      "chain": "Burger King",
+      "site": "https://www.bk.com",
+      "url_pattern": "/menu/",
+      "max_pages": 500
+    },
+    {
+      "chain": "KFC",
+      "site": "https://www.kfc.com",
+      "url_pattern": "/menu/",
+      "max_pages": 500
+    },
+    {
+      "chain": "Popeyes",
+      "site": "https://www.popeyes.com",
+      "url_pattern": "/menu/",
+      "max_pages": 500
+    },
+    {
+      "chain": "Subway",
+      "site": "https://www.subway.com",
+      "url_pattern": "/menu",
+      "max_pages": 500
+    },
+    {
+      "chain": "Domino's",
+      "site": "https://www.dominos.com",
+      "url_pattern": "/menu",
+      "max_pages": 500
+    },
+    {
+      "chain": "Pizza Hut",
+      "site": "https://www.pizzahut.com",
+      "url_pattern": "/menu",
+      "max_pages": 500
+    },
+    {
+      "chain": "Arby's",
+      "site": "https://www.arbys.com",
+      "url_pattern": "/menu/",
+      "max_pages": 500
+    },
+    {
+      "chain": "Chipotle",
+      "site": "https://www.chipotle.com",
+      "url_pattern": "/menu|/ingredient",
+      "max_pages": 500
+    },
+    {
+      "chain": "Panera Bread",
+      "site": "https://www.panerabread.com",
+      "url_pattern": "/menu/",
+      "max_pages": 500
+    },
+    {
+      "chain": "Starbucks",
+      "site": "https://www.starbucks.com",
+      "url_pattern": "/menu/product/",
+      "max_pages": 500
+    },
+    {
+      "chain": "Dunkin'",
+      "site": "https://www.dunkindonuts.com",
+      "url_pattern": "/menu/",
+      "max_pages": 500
+    },
+    {
+      "chain": "Five Guys",
+      "site": "https://www.fiveguys.com",
+      "url_pattern": "/menu",
+      "max_pages": 500
+    },
+    {
+      "chain": "Sonic",
+      "site": "https://www.sonicdrivein.com",
+      "url_pattern": "/menu/",
+      "max_pages": 500
+    },
+    {
+      "chain": "Jack in the Box",
+      "site": "https://www.jackinthebox.com",
+      "url_pattern": "/food/",
+      "max_pages": 500
+    },
+    {
+      "chain": "Dairy Queen",
+      "site": "https://www.dairyqueen.com",
+      "url_pattern": "/menu/",
+      "max_pages": 500
+    },
+    {
+      "chain": "Papa Johns",
+      "site": "https://www.papajohns.com",
+      "url_pattern": "/menu/",
+      "max_pages": 500
+    },
+    {
+      "chain": "Little Caesars",
+      "site": "https://littlecaesars.com",
+      "url_pattern": "/menu/",
+      "max_pages": 500
+    }
+  ],
+  "certifier_directory_pages": [
+    {
+      "issuer": "Halal Monitoring Services (HMS)",
+      "url": "https://www.hmsusa.org/certified-listing"
+    }
+  ]
 }

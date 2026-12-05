@@ -59,7 +59,7 @@ SOURCE_DEPENDENT = {
     "gelatin", "natural flavors", "natural flavor", "artificial flavors", "flavors", "flavor",
     "natural flavoring", "enzymes", "enzyme", "rennet", "glycerol", "mono- and diglycerides of fatty acids",
     "L-cysteine", "magnesium stearate", "stearic acid", "carmine", "shellac", "whey", "cheese cultures",
-    "lipase", "pepsin", "collagen", "vanilla extract", "lecithin", "polysorbate 80", "vitamin d3",
+    "lipase", "pepsin", "collagen", "lecithin", "polysorbate 80", "vitamin d3",
     "omega-3", "fish oil", "emulsifier", "emulsifiers", "shortening", "animal fat", "tallow", "lard",
     "bone char", "keratin", "lanolin", "squalene", "tocopherols",
 }

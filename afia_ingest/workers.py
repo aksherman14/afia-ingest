@@ -20,7 +20,8 @@ from .registry import HANDLERS, Ctx, handler
 from .sources import credentials_ok
 
 # Import adapters so their handlers register.
-from .adapters import ai, books, bulk, collectors, dailymed, fdc, identity, notices, openfoodfacts, produce  # noqa: F401
+from .adapters import ai, books, bulk, collectors, dailymed, fdc, identity, notices, openfoodfacts, produce, restaurants  # noqa: F401
+from . import companies  # noqa: F401
 from . import concerns  # noqa: F401
 
 log = logging.getLogger("afia.worker")
@@ -39,6 +40,7 @@ PERIODIC = [
     ("animal.rescan", "animal.rescan", {}, "refresh", 3600 * 6, None),
     ("concerns.refresh", "concerns.refresh", {}, "gap", 300, None),
     ("concerns.daily", "concerns.daily", {}, "refresh", 3600 * 24, None),
+    ("companies.refresh", "companies.refresh", {}, "refresh", 3600 * 24, None),
 ]
 
 # Broad discovery seeds; expanded continuously by brand/category coverage.
@@ -63,6 +65,11 @@ def schedule_once(conn) -> int:
                            (last, last, interval)).fetchone()["due"]
         if due and queue.enqueue(conn, kind, key, payload, priority=pr):
             n += 1
+    from .reports import due_report_date
+    d = due_report_date()
+    if d and queue.enqueue(conn, "report.daily", f"report.daily:{d}", {"date": d.isoformat()}, priority="maintenance",
+                           once=True):
+        n += 1
     n += queue.reap_expired_leases(conn)
     return n
 
@@ -125,6 +132,18 @@ def h_discovery_plan(ctx: Ctx):
                     priority="discovery", once=True)
     for b in SEEDS["brand_statement_pages"]:
         ctx.enqueue("brand.statement_page", f"brand.statement_page:{b['url']}:{today}", b, priority="refresh", once=True)
+    for r in SEEDS.get("restaurants", []):
+        if r.get("site"):
+            ctx.enqueue("site.crawl", f"site.crawl:{r['site']}:{week}",
+                        {"site": r["site"], "url_pattern": r.get("url_pattern", "/menu/|/product/|/food/"),
+                         "kind": "menu_item", "brand": r["chain"], "max_pages": r.get("max_pages", 500)},
+                        priority="discovery", once=True)
+        for doc in r.get("documents", []):
+            ctx.enqueue("restaurant.document", f"restaurant.document:{doc}:{week}",
+                        {"url": doc, "chain": r["chain"], "website": r.get("site")}, priority="refresh", once=True)
+    for c in SEEDS.get("certifier_directory_pages", []):
+        ctx.enqueue("certifier.directory_page", f"certifier.directory_page:{c['url']}:{today}", c,
+                    priority="refresh", once=True)
     for c in SEEDS["certifier_notice_pages"]:
         ctx.enqueue("certifier.notices_page", f"certifier.notices_page:{c['url']}:{today}", c, priority="refresh", once=True)
     bulk_cfg = SEEDS["bulk"]
@@ -207,22 +226,45 @@ def drain(conn, *, ctx_factory=None, max_jobs=10_000, kinds=None) -> dict:
     return counts
 
 
+MAX_JOB_SECONDS = {"pdp.year": 8 * 3600, "pur.year": 8 * 3600, "off.delta_file": 6 * 3600, "animal.rescan": 6 * 3600,
+                   "concerns.refresh": 6 * 3600, "companies.refresh": 3 * 3600}
+DEFAULT_MAX_JOB_SECONDS = 2 * 3600
+DB_BUDGET_GB = float(__import__("os").environ.get("DB_BUDGET_GB", "150"))
+GROWTH_KINDS_PRIORITY = 70   # discovery jobs pause when the database is over budget
+
+
 class Runtime:
+    """Worker threads + scheduler + watchdog. Designed never to stop silently:
+    every loop catches errors and reconnects; a job stuck past its time limit, or a worker
+    thread that stops beating, makes the process exit so Docker restarts it and the job's
+    lease returns it to the queue."""
+
     def __init__(self, concurrency: int, kinds: list[str] | None = None, with_scheduler: bool = True):
         self.concurrency, self.kinds, self.with_scheduler = concurrency, kinds, with_scheduler
         self.stop = threading.Event()
+        self.current: dict[int, tuple[str, float]] = {}
+        self.beats: dict[int, float] = {}
+        self.pause_growth = False
+        import socket
+        import os
+        self.host = f"{socket.gethostname()}:{os.getpid()}"
 
     def _worker(self, i: int):
         conn = connect()
         idle = 1.0
         while not self.stop.is_set():
+            self.beats[i] = time.time()
             try:
                 job = queue.claim(conn, self.kinds, settings.lease_seconds)
+                if job and self.pause_growth and job["priority"] >= GROWTH_KINDS_PRIORITY:
+                    queue.fail(conn, job, "paused: database over budget", retry_after=6 * 3600)
+                    job = None
                 if not job:
                     time.sleep(idle)
                     idle = min(idle * 1.5, 15)
                     continue
                 idle = 1.0
+                self.current[i] = (job["kind"], time.time())
                 log.info("[w%d] %s #%s %s", i, job["kind"], job["id"], job["dedupe_key"])
                 run_job(conn, job)
             except Exception:
@@ -232,22 +274,53 @@ class Runtime:
                     conn.close()
                 except Exception:
                     pass
-                conn = connect()
+                try:
+                    conn = connect()
+                except Exception:
+                    log.error("database unreachable; retrying")
+            finally:
+                self.current.pop(i, None)
 
     def _scheduler(self):
         conn = connect()
         while not self.stop.is_set():
             try:
                 schedule_once(conn)
+                size = conn.execute("SELECT pg_database_size(current_database()) s").fetchone()["s"] / 1e9
+                self.pause_growth = size > DB_BUDGET_GB
+                for i in range(self.concurrency):
+                    kind_since = self.current.get(i)
+                    conn.execute(
+                        """INSERT INTO worker_health (worker_id, last_beat, current_since) VALUES (%s, now(), %s)
+                           ON CONFLICT (worker_id) DO UPDATE SET last_beat=now(), current_since=EXCLUDED.current_since""",
+                        (f"{self.host}:w{i}", __import__("datetime").datetime.fromtimestamp(kind_since[1]) if kind_since else None))
             except Exception:
                 log.error("scheduler error: %s", traceback.format_exc())
-                conn = connect()
+                try:
+                    conn = connect()
+                except Exception:
+                    pass
             self.stop.wait(30)
+
+    def _watchdog(self):
+        import os
+        while not self.stop.wait(60):
+            now = time.time()
+            for i, (kind, since) in list(self.current.items()):
+                limit = MAX_JOB_SECONDS.get(kind, DEFAULT_MAX_JOB_SECONDS)
+                if now - since > limit:
+                    log.critical("job %s on worker %d exceeded %ss; restarting process", kind, i, limit)
+                    os._exit(3)
+            for i in range(self.concurrency):
+                if i not in self.current and now - self.beats.get(i, now) > 600:
+                    log.critical("worker %d stopped beating; restarting process", i)
+                    os._exit(4)
 
     def run(self):
         signal.signal(signal.SIGTERM, lambda *_: self.stop.set())
         signal.signal(signal.SIGINT, lambda *_: self.stop.set())
         threads = [threading.Thread(target=self._worker, args=(i,), daemon=True) for i in range(self.concurrency)]
+        threads.append(threading.Thread(target=self._watchdog, daemon=True))
         if self.with_scheduler:
             threads.append(threading.Thread(target=self._scheduler, daemon=True))
         for t in threads:

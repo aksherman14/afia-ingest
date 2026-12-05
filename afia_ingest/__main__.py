@@ -72,6 +72,7 @@ def cmd_lookup(conn, ident):
                        FROM notice_product_links l JOIN notices n ON n.id=l.notice_id WHERE l.product_id=%s""", (pid,)).fetchall(),
                    "label_claims": conn.execute("SELECT claim_type, label_wording, label_category, certification_id FROM label_claims WHERE product_id=%s", (pid,)).fetchall(),
                    "claims": conn.execute("SELECT field, left(original_value,120) v, source_id, verification_state FROM claims WHERE subject_id=%s", (pid,)).fetchall(),
+                   "madhab": conn.execute("SELECT school, position, reasons FROM product_madhab_assessments WHERE product_id=%s ORDER BY school", (pid,)).fetchall(),
                    "concerns": conn.execute("SELECT concern_code, level, opinion_note, evidence FROM v_product_concerns WHERE product_id=%s", (pid,)).fetchall(),
                    "gaps": conn.execute("SELECT field, status, attempts, next_retry_at FROM research_gaps WHERE product_id=%s", (pid,)).fetchall()}
             print(json.dumps(out, indent=2, default=str))
@@ -129,9 +130,12 @@ def main(argv=None):
     d = sub.add_parser("drain")
     d.add_argument("--fixtures", action="store_true"); d.add_argument("--kinds")
     sub.add_parser("status")
+    sub.add_parser("health")
+    rp = sub.add_parser("report"); rp.add_argument("date", nargs="?")
     lk = sub.add_parser("lookup"); lk.add_argument("ident")
     im = sub.add_parser("import"); im.add_argument("type"); im.add_argument("file")
     rd = sub.add_parser("retry-dead"); rd.add_argument("kind", nargs="?")
+    md = sub.add_parser("madhab"); md.add_argument("action", choices=["approve", "show"]); md.add_argument("--by")
     ph = sub.add_parser("photo"); ph.add_argument("action", choices=["accept", "reject", "list"])
     ph.add_argument("submission_id", nargs="?", type=int); ph.add_argument("--reviewer")
     a = ap.parse_args(argv)
@@ -139,7 +143,9 @@ def main(argv=None):
     conn = connect()
     if a.cmd == "migrate":
         from .concerns import seed_categories
-        print("applied:", migrate(conn)); seed_sources(conn); seed_categories(conn); print("sources and categories seeded")
+        from .madhab import seed_ruleset
+        print("applied:", migrate(conn)); seed_sources(conn); seed_categories(conn); seed_ruleset(conn)
+        print("sources, categories and madhab ruleset seeded")
     elif a.cmd == "run":
         from .workers import Runtime
         Runtime(a.concurrency, a.kinds.split(",") if a.kinds else None, not a.no_scheduler).run()
@@ -157,12 +163,29 @@ def main(argv=None):
             from .fixtures import FixtureFetcher
             factory = FixtureFetcher().ctx
         print(drain(conn, ctx_factory=factory, kinds=a.kinds.split(",") if a.kinds else None))
+    elif a.cmd == "health":
+        ok = conn.execute("SELECT count(*) n FROM worker_health WHERE last_beat > now() - interval '5 minutes'").fetchone()["n"]
+        sys.exit(0 if ok else 1)
+    elif a.cmd == "report":
+        import datetime as _dt
+        from .reports import build_report, render_text
+        d = _dt.date.fromisoformat(a.date) if a.date else _dt.date.today() - _dt.timedelta(days=1)
+        print(render_text(build_report(conn, d)))
     elif a.cmd == "status":
         cmd_status(conn)
     elif a.cmd == "lookup":
         cmd_lookup(conn, a.ident)
     elif a.cmd == "import":
         cmd_import(conn, a.type, a.file)
+    elif a.cmd == "madhab":
+        from .madhab import approve
+        if a.action == "approve":
+            if not a.by:
+                sys.exit("--by NAME is required (the approving scholar)")
+            approve(conn, a.by); print("ruleset approved by", a.by)
+        else:
+            for r in conn.execute("SELECT rule_key, school, position, summary FROM madhab_rules ORDER BY rule_key, school"):
+                print(f"{r['rule_key']:28} {r['school']:8} {r['position']:32} {r['summary']}")
     elif a.cmd == "photo":
         from .adapters import collectors
         if a.action == "list":

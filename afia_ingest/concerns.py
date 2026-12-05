@@ -199,6 +199,8 @@ def refresh_product(conn, product_id: str) -> dict:
                      evidence=EXCLUDED.evidence, rule_version=EXCLUDED.rule_version, updated_at=now()""",
                 (product_id, code, level, Jsonb(ev), RULE_VERSION))
         conn.execute("UPDATE products SET concerns_dirty=false, concerns_checked_at=now() WHERE id=%s", (product_id,))
+    from .madhab import assess
+    assess(conn, product_id)
     return found
 
 

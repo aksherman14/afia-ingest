@@ -99,8 +99,9 @@ def ingest_spl(conn, xml_text: str, *, is_fixture=False) -> list[str]:
     url = f"https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid={spl['setid']}"
     pids = []
     with conn.transaction():
+        # Full label text is not kept (large); sentences naming an animal source are saved as claims below.
         obs = store.observe(conn, "dailymed", f"{spl['setid']}:v{spl['version']}",
-                            {"spl": spl}, url=url, is_fixture=is_fixture)
+                            {"spl": {k: v for k, v in spl.items() if k != "text"}}, url=url, is_fixture=is_fixture)
         for prod in spl["products"]:
             actives = [i for i in prod["ingredients"] if i["role"] == "active"]
             strength = "; ".join(f"{a['name']} {a['strength_text']}" for a in actives if a["strength_text"]) or None

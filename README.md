@@ -35,8 +35,46 @@ afia_ingest/
   animal.py                 pork / animal-origin / ethanol evidence for every product type (leather,
                             suede, bristles, fur, down, wool, lard soaps, gelatin, heparin, alcohol)
 fixtures/                   clearly marked test data (all names end in "(FIXTURE)")
-tests/                      55 tests: required outcomes, animal origin, concerns, collectors, identity, bulk
+tests/                      64 tests
 ```
+
+## Agents (job types)
+
+| Agent | What it does | How often |
+|---|---|---|
+| Recalls & safety notices | FDA (food, drug, device), USDA FSIS, CPSC; links by exact barcode/NDC and lot | 30-60 min |
+| Food & drink catalog | Open Food Facts (US daily changes + discovery), USDA FoodData Central | 6 h / daily |
+| Cosmetics, pet food, goods | Open Beauty / Pet Food / Products Facts | daily |
+| Medicines & vaccines | DailyMed labels: active/inactive ingredients, package NDCs, animal-source sentences | 6 h |
+| Shoes, clothing, leather | Brand sitemaps -> materials by component; barcode <-> style code via UPCitemdb | weekly |
+| Fast-food menus | 21 chains' ingredient pages/documents -> one product per menu item | weekly |
+| Books | Open Library + Google Books editions, ratings, maturity | daily |
+| Produce & pesticides | PLU, USDA organic registry, USDA residue tests, California spray records | monthly |
+| Halal certificates | Certifier directories (certified businesses), revocations/suspensions, expiry | daily |
+| Brand statements | Brand FAQ pages on gelatin/enzyme/leather sources | daily |
+| Concern scanner | Pork, alcohol, blood, species, insects, intoxicants... on every label | on change |
+| Four-school assessor | Hanafi / Maliki / Shafi'i / Hanbali position per product with reasons | on change |
+| Company profiler | Halal certificates held, pork/alcohol history, owner/parent | daily |
+| Gap researcher | Retries missing ingredients/origins/materials across sources | 15 min |
+| Daily reporter & watchdog | 07:00 report (Telegram/email); restarts stuck workers | daily / always |
+
+## Four schools
+
+`product_madhab_assessments` holds, per product id and school, the most restrictive applicable
+position (`impermissible`, `impermissible_unless_necessity`, `doubtful`, `disputed`, `disliked`,
+`caution`, `permissible_conditional`, `no_issue_found`, `certified_halal`, `insufficient_data`)
+with every reason (rule, item, label section, evidence, source URL). Positions come from the
+versioned reference in `madhab_rules` (`python -m afia_ingest madhab show`), which ships as
+**draft** and is marked approved only by Afia's scholar:
+`python -m afia_ingest madhab approve --by "Name"`.
+
+## Reliability
+
+Containers restart on failure and reboot; every loop catches errors and reconnects; a job past its
+time limit or a silent worker restarts the process and the job resumes from its checkpoint; a
+health check runs every 2 minutes; discovery pauses if the database exceeds `DB_BUDGET_GB`;
+memory limits protect the database; logs rotate; failing sources back off without blocking others;
+report delivery failures never stop collection.
 
 ## Deploy
 

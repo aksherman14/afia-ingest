@@ -31,6 +31,8 @@ def conn():
     seed_sources(c)
     from afia_ingest.concerns import seed_categories
     seed_categories(c)
+    from afia_ingest.madhab import seed_ruleset
+    seed_ruleset(c)
     yield c
     c.close()
 

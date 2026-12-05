@@ -1,8 +1,13 @@
-# Staging / single-host deployment. Scale workers with:
-#   docker compose up -d --scale worker=3
+# Single-host deployment (Oracle Always Free: 2 OCPU / 12 GB). Restarts on failure and on reboot.
+x-logging: &logging
+  driver: json-file
+  options: {max-size: "20m", max-file: "5"}
 services:
   db:
     image: postgres:16
+    command: ["postgres", "-c", "shared_buffers=3GB", "-c", "effective_cache_size=6GB", "-c", "work_mem=32MB",
+              "-c", "maintenance_work_mem=512MB", "-c", "max_connections=60", "-c", "wal_compression=on"]
+    shm_size: 3500mb
     environment:
       POSTGRES_USER: afia
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-afia}
@@ -10,23 +15,24 @@ services:
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U afia"]
-      interval: 5s
-    restart: unless-stopped
+      interval: 10s
+    deploy: {resources: {limits: {memory: 6g}}}
+    logging: *logging
+    restart: always
   worker:
     build: .
     volumes: [./config:/app/config:ro]
     depends_on:
       db: {condition: service_healthy}
+    env_file: .env
     environment:
       DATABASE_URL: postgresql://afia:${POSTGRES_PASSWORD:-afia}@db:5432/afia
-      AFIA_ENV: ${AFIA_ENV:-staging}
-      AFIA_CONTACT: ${AFIA_CONTACT:-Afia Marketplace ingestion (ops@afiaon.com)}
-      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-6}
-      OPENFDA_API_KEY: ${OPENFDA_API_KEY:-}
-      FDC_API_KEY: ${FDC_API_KEY:-}
-      GOOGLE_BOOKS_API_KEY: ${GOOGLE_BOOKS_API_KEY:-}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      AI_DAILY_BUDGET_USD: ${AI_DAILY_BUDGET_USD:-5}
-    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-m", "afia_ingest", "health"]
+      interval: 2m
+      start_period: 3m
+    deploy: {resources: {limits: {memory: 2g}}}
+    logging: *logging
+    restart: always
 volumes:
   pgdata:

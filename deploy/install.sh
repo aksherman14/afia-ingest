@@ -11,6 +11,7 @@ if ! command -v docker >/dev/null; then
   echo "== installing Docker"
   curl -fsSL https://get.docker.com | sh
 fi
+systemctl enable --now docker   # start on every reboot
 
 if [ ! -f .env ]; then
   echo "== creating .env"
@@ -28,6 +29,17 @@ FDC_API_KEY=$(ask FDC_API_KEY)
 GOOGLE_BOOKS_API_KEY=$(ask GOOGLE_BOOKS_API_KEY)
 ANTHROPIC_API_KEY=$(ask ANTHROPIC_API_KEY)
 AI_DAILY_BUDGET_USD=5
+TELEGRAM_BOT_TOKEN=$(ask TELEGRAM_BOT_TOKEN)
+TELEGRAM_CHAT_ID=$(ask TELEGRAM_CHAT_ID)
+REPORT_EMAIL_TO=$(ask REPORT_EMAIL_TO)
+SMTP_HOST=$(ask SMTP_HOST)
+SMTP_PORT=587
+SMTP_USER=$(ask SMTP_USER)
+SMTP_PASSWORD=$(ask SMTP_PASSWORD)
+REPORT_TZ=America/New_York
+REPORT_HOUR=7
+BACKUP_PAR_URL=$(ask BACKUP_PAR_URL)
+DB_BUDGET_GB=150
 ENV
   chmod 600 .env
 fi
@@ -41,10 +53,10 @@ docker compose exec -T worker python -m afia_ingest migrate
 echo "== read-only login for the scanner"
 docker compose exec -T db psql -U afia -d afia -v ro="$SCANNER_RO_PASSWORD" -f - < deploy/readonly.sql
 
-echo "== nightly backup (02:30, keeps 14 days in /var/backups/afia)"
+echo "== backups: daily core tables (+ off-server if BACKUP_PAR_URL set), weekly full (keeps 2)"
 mkdir -p /var/backups/afia
 cat > /etc/cron.d/afia-backup <<CRON
-30 2 * * * root cd $(pwd) && docker compose exec -T db pg_dump -U afia -Fc afia > /var/backups/afia/afia-\$(date +\%F).dump && find /var/backups/afia -name '*.dump' -mtime +14 -delete
+30 2 * * * root $(pwd)/deploy/backup.sh >> /var/log/afia-backup.log 2>&1
 CRON
 
 echo "== first scheduling pass"

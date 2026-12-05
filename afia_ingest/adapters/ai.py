@@ -88,14 +88,32 @@ _STYLE = re.compile(r"(?i)\b(?:style(?:\s*(?:code|no\.?|number|#))?|product\s+co
 _RELEVANT = re.compile(r"(?i)\b(ingredients?|materials?|upper|lining|leather|suede|pigskin|bristle|composition|inci)\b")
 
 
+_INGREDIENTS_BLOCK = re.compile(
+    r"(?is)\bingredients?\s*[:\-]\s*(.{10,4000}?)(?=\n\s*\n|\n\s*(?:allergens?|nutrition|contains\s*:|may contain)|$)")
+
+
+def page_title(html: str) -> str | None:
+    m = re.search(r"(?is)<h1[^>]*>(.*?)</h1>", html) or re.search(r"(?is)<title[^>]*>(.*?)</title>", html)
+    if not m:
+        return None
+    t = re.sub(r"<[^>]+>", " ", m.group(1))
+    t = re.sub(r"\s+", " ", t.replace("&amp;", "&").replace("&#39;", "'")).strip()
+    return re.split(r"\s+[|–-]\s+", t)[0][:200] or None
+
+
 def deterministic_extract(page: str) -> dict:
     """Rule-based extraction; everything returned is copied from the page, so it is verbatim by construction."""
     from .notices import extract_gtins
+    ing = _INGREDIENTS_BLOCK.search(page)
+    ingredients_text = " ".join(ing.group(1).split()) if ing else None
+    if ingredients_text and _norm(ingredients_text) not in _norm(page):
+        ingredients_text = None
     lines = [m.group(1).strip() for m in _MATERIAL_LINE.finditer(page)]
     contains = [m.group(0).strip() for m in _CONTAINS_ANIMAL.finditer(page)]
     mats = list(dict.fromkeys(lines + contains))
     style = _STYLE.search(page)
-    return {"materials_text": ". ".join(mats) if mats else None,
+    return {"ingredients_text": ingredients_text,
+            "materials_text": ". ".join(mats) if mats else None,
             "materials_parts": mats,
             "style_code": style.group(1).upper() if style else None,
             "gtins_on_page": extract_gtins(page)}
@@ -159,8 +177,14 @@ def h_ai_extract_page(ctx: Ctx):
     page = html_to_text(html)[:60000]
     out = deterministic_extract(page)
     method = "deterministic"
+    if ctx.payload.get("kind") == "menu_item":
+        out["materials_text"] = None
+        out["materials_parts"] = []
+    else:
+        out["ingredients_text"] = out["ingredients_text"] if ctx.payload.get("kind") in (
+            None, "food", "drink", "supplement", "cosmetic", "personal_care", "pet_food") else None
     fixture_out = ctx.payload.get("_fixture_model_output") if ctx.is_fixture else None
-    if fixture_out or (not out["materials_text"] and _RELEVANT.search(page)):
+    if fixture_out or (not out["materials_text"] and not out["ingredients_text"] and _RELEVANT.search(page)):
         if fixture_out or settings.anthropic_api_key:
             model_out = fixture_out or call_model(
                 ctx.conn, [{"type": "text", "text": f"<page url='{url}'>\n{page}\n</page>"}], ctx.job.get("id"))
@@ -179,7 +203,15 @@ def h_ai_extract_page(ctx: Ctx):
         if style and style not in page.upper():
             style = None
         with ctx.conn.transaction():
-            if len(found) == 1:
+            if ctx.payload.get("kind") == "menu_item":
+                item = out.get("product_name") or page_title(html)
+                chain = ctx.payload.get("brand")
+                if not (item and chain):
+                    store.review(ctx.conn, "page_identity", url, "Menu page without chain or item name", {})
+                    return
+                from .restaurants import menu_item_product
+                pid = menu_item_product(ctx.conn, chain, item, is_fixture=ctx.is_fixture)
+            elif len(found) == 1:
                 pid, _ = store.get_or_create_product(
                     ctx.conn, "gtin", found.pop(), kind=ctx.payload.get("kind", "consumer_good"),
                     fields={"canonical_name": out.get("product_name"), "brand": brand},
