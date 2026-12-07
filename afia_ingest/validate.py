@@ -42,7 +42,7 @@ class Live:
 
     def get(self, url, params=None):
         for attempt in range(3):
-            wait = 2.0 - (time.time() - self.last)     # the workers share these sources' rate limits
+            wait = 6.0 - (time.time() - self.last)     # 10/min: stays well inside limits the workers also use
             if wait > 0:
                 time.sleep(wait)
             self.last = time.time()
@@ -50,9 +50,10 @@ class Live:
                 r = self.c.get(url, params=params)
             except Exception as e:
                 return 0, {"error": repr(e)[:200]}
-            if r.status_code in (429, 503) and attempt < 2:
-                time.sleep(30 * (attempt + 1))
-                continue
+            if r.status_code in (429, 503):
+                # Rate-limited: back off and report the item as not checked rather than retry into the limit.
+                time.sleep(60)
+                return r.status_code, None
             try:
                 body = r.json()
             except Exception:
