@@ -23,6 +23,7 @@ from .sources import credentials_ok
 from .adapters import ai, books, bulk, collectors, dailymed, fdc, identity, notices, openfoodfacts, produce, restaurants  # noqa: F401
 from . import companies  # noqa: F401
 from . import concerns  # noqa: F401
+from . import coverage  # noqa: F401
 
 log = logging.getLogger("afia.worker")
 
@@ -257,7 +258,7 @@ class Runtime:
         while not self.stop.is_set():
             self.beats[i] = time.time()
             try:
-                job = queue.claim(conn, self.kinds, settings.lease_seconds)
+                job = queue.claim(conn, self.kinds, settings.lease_seconds, lane=queue.lane_for(i, self.concurrency))
                 if job and self.pause_growth and job["priority"] >= GROWTH_KINDS_PRIORITY:
                     queue.fail(conn, job, "paused: database over budget", retry_after=6 * 3600)
                     job = None

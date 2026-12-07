@@ -124,6 +124,7 @@ def main(argv=None):
     r.add_argument("--kinds")
     r.add_argument("--no-scheduler", action="store_true")
     sub.add_parser("schedule")
+    sub.add_parser("coverage")
     e = sub.add_parser("enqueue")
     e.add_argument("kind"); e.add_argument("payload", nargs="?", default="{}")
     e.add_argument("--priority", default="gap"); e.add_argument("--key")
@@ -146,6 +147,9 @@ def main(argv=None):
         from .madhab import seed_ruleset
         print("applied:", migrate(conn)); seed_sources(conn); seed_categories(conn); seed_ruleset(conn)
         print("sources, categories and madhab ruleset seeded")
+        from . import queue as _q
+        if _q.enqueue(conn, "allergens.derive", "allergens.derive:v1", {}, priority="gap", once=True):
+            print("queued: allergens named in ingredients (backfill)")
     elif a.cmd == "run":
         from .workers import Runtime
         Runtime(a.concurrency, a.kinds.split(",") if a.kinds else None, not a.no_scheduler).run()
@@ -173,6 +177,12 @@ def main(argv=None):
         print(render_text(build_report(conn, d)))
     elif a.cmd == "status":
         cmd_status(conn)
+    elif a.cmd == "coverage":
+        from .coverage import coverage_report
+        for name, rows in coverage_report(conn).items():
+            print(f"== {name}")
+            for r in rows:
+                print("  " + " | ".join(f"{k}={v}" for k, v in r.items()))
     elif a.cmd == "lookup":
         cmd_lookup(conn, a.ident)
     elif a.cmd == "import":

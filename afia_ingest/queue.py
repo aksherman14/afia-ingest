@@ -42,16 +42,42 @@ def enqueue(conn, kind: str, dedupe_key: str, payload: dict | None = None, *,
     return row["id"] if row else None
 
 
-def claim(conn, kinds: list[str] | None = None, lease_seconds: int = 300, worker_id: str = WORKER_ID):
+# Lanes keep each kind of work moving: a big discovery or enrichment backlog must never starve
+# scoring, recalls or reports. A worker thread first looks in its own lane, then takes any job.
+ASSESS_KINDS = ["concerns.refresh", "concerns.daily", "companies.refresh", "report.daily", "gap.sweep",
+                "allergens.derive", "coverage.report", "notice.lots"]
+LANES = {
+    "assess": ("kind = ANY(%(assess)s)", {"assess": ASSESS_KINDS}),
+    "notice": ("priority <= 10", {}),
+    "enrich": ("priority > 10 AND priority <= 50 AND NOT kind = ANY(%(assess)s)", {"assess": ASSESS_KINDS}),
+    "discover": ("priority > 50", {}),
+}
+
+
+def lane_for(i: int, concurrency: int) -> str | None:
+    """Thread 0 scores, thread 1 recalls, then enrichment and discovery share the rest
+    (enrichment gets the extra thread on odd counts). One thread only: no lane."""
+    if concurrency < 2:
+        return None
+    order = ["assess", "notice"] + ["enrich", "discover"] * concurrency
+    return order[i] if i < len(order) else "enrich"
+
+
+def claim(conn, kinds: list[str] | None = None, lease_seconds: int = 300, worker_id: str = WORKER_ID,
+          lane: str | None = None):
     with conn.transaction():
-        row = conn.execute(
-            f"""SELECT id FROM jobs
-                 WHERE status = 'queued' AND run_at <= now()
-                 {"AND kind = ANY(%(kinds)s)" if kinds else ""}
-                 ORDER BY priority, run_at
-                 LIMIT 1 FOR UPDATE SKIP LOCKED""",
-            {"kinds": kinds},
-        ).fetchone()
+        row = None
+        for where, extra in ([LANES[lane]] if lane else []) + [("TRUE", {})]:
+            row = conn.execute(
+                f"""SELECT id FROM jobs
+                     WHERE status = 'queued' AND run_at <= now() AND {where}
+                     {"AND kind = ANY(%(kinds)s)" if kinds else ""}
+                     ORDER BY priority, run_at
+                     LIMIT 1 FOR UPDATE SKIP LOCKED""",
+                {"kinds": kinds, **extra},
+            ).fetchone()
+            if row:
+                break
         if not row:
             return None
         return conn.execute(

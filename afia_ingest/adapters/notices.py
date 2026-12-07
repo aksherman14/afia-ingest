@@ -96,7 +96,8 @@ def upsert_notice(conn, *, notice_type, authority, official_id, source_id, sourc
              affected_companies = EXCLUDED.affected_companies,
              published_at = COALESCE(notices.published_at, EXCLUDED.published_at),
              source_updated_at = EXCLUDED.source_updated_at, closed_at = EXCLUDED.closed_at,
-             current_observation_id = EXCLUDED.current_observation_id, updated_at = now()
+             current_observation_id = EXCLUDED.current_observation_id, status_checked_at = now(),
+             updated_at = CASE WHEN notices.status IS DISTINCT FROM EXCLUDED.status THEN now() ELSE notices.updated_at END
            RETURNING id, (xmax = 0) AS inserted""",
         (notice_type, authority, official_id, source_id, source_url, jurisdiction, classification, status,
          is_open, reason, consumer_instructions, affected_companies, published_at, source_updated_at,
@@ -153,12 +154,13 @@ def link_item(conn, notice_id: int, item: dict, *, create_kind: str | None, sour
             state = "verified" if (not lot_limited or lots_parsed) else "needs_review"
             conn.execute(
                 """INSERT INTO notice_product_links (notice_id, affected_item_id, product_id, match_basis,
-                                                     lot_constraints, expiry_text, verification_state)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s)
+                                                     lot_constraints, expiry_text, verification_state, match_level, lot_scope)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,'confirmed_product',%s)
                    ON CONFLICT (notice_id, affected_item_id, product_id) DO UPDATE SET
                      lot_constraints=EXCLUDED.lot_constraints, expiry_text=EXCLUDED.expiry_text,
-                     verification_state=EXCLUDED.verification_state""",
-                (notice_id, item["id"], p, basis, item["lots"], item["expiry_text"], state))
+                     verification_state=EXCLUDED.verification_state, lot_scope=EXCLUDED.lot_scope""",
+                (notice_id, item["id"], p, basis, item["lots"], item["expiry_text"], state,
+                 "listed_lots" if item["lots"] else ("unknown" if lot_limited or item.get("expiry_text") else "all_lots")))
             if state == "needs_review":
                 store.review(conn, "notice_lot_scope", f"{notice_id}:{item['id']}:{p}",
                              "Notice is lot-limited but lots could not be parsed exactly",

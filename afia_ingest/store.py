@@ -9,6 +9,8 @@ Rules enforced here:
 """
 from __future__ import annotations
 
+import re
+
 import hashlib
 import json
 from typing import Any
@@ -196,6 +198,16 @@ def mark_fetch(conn, source_id: str, scope: str = "default", *, ok: bool, cursor
              items_last_run = COALESCE(%s, source_fetch_state.items_last_run)""",
         (source_id, scope, ok, Jsonb(cursor) if cursor else None, error, items,
          ok, Jsonb(cursor) if cursor else None, error, items))
+    if ok and source_id in RECALL_SOURCES:
+        # The whole catalog was compared against this regulator feed as of now (links are made per notice),
+        # so products without a link were checked with nothing found.
+        conn.execute(
+            """INSERT INTO recall_source_syncs (source_id, scope, synced_at, notices_seen) VALUES (%s, %s, now(), %s)
+               ON CONFLICT (source_id, scope) DO UPDATE SET synced_at=now(), notices_seen=EXCLUDED.notices_seen""",
+            (source_id, scope, items))
+
+
+RECALL_SOURCES = {"openfda_enforcement", "fsis_recalls", "cpsc_recalls"}
 
 
 def get_cursor(conn, source_id: str, scope: str = "default") -> dict:
@@ -297,6 +309,7 @@ def store_formulation(conn, product_id: str, *, market: str, source_id: str, obs
              it.get("strength_text"), it.get("quantity"), it.get("unit")))
     from .animal import scan_formulation
     scan_formulation(conn, fid)
+    derive_listed_allergens(conn, fid)
     # Conflict detection against other sources' current label for the same product/market.
     others = conn.execute(
         """SELECT id, source_id, ingredients_text FROM formulations
@@ -342,3 +355,29 @@ def open_origin_gaps(conn, formulation_id: int, product_id: str) -> int:
     for r in rows:
         open_gap(conn, product_id, f"origin:{r['id']}", priority=40)
     return len(rows)
+
+
+# Allergens named in the ingredient list are evidence on their own ("casein hydrolysate (milk)"),
+# kept separate from a manufacturer "Contains" statement. Coconut is left out: FDA no longer lists
+# it as a tree nut (2025 guidance), so its presence is not evidence of a tree-nut allergen.
+_LISTED_SKIP = {"coconut"}
+
+
+def derive_listed_allergens(conn, fid: int) -> int:
+    from .ingredients import ALLERGEN_WORDS
+    n, seen = 0, set(r["allergen"] for r in conn.execute(
+        "SELECT allergen FROM allergen_statements WHERE formulation_id=%s AND statement_kind='listed_in_ingredients'", (fid,)))
+    # One row per allergen, citing the top-level ingredient that names it ("whey (milk)", not its "milk" child).
+    for it in conn.execute("""SELECT label_text FROM formulation_ingredients WHERE formulation_id=%s
+                               ORDER BY parent_id NULLS FIRST, position, id""", (fid,)).fetchall():
+        t = (it["label_text"] or "").lower()
+        for word, tag in ALLERGEN_WORDS.items():
+            if word in _LISTED_SKIP or tag in seen or not re.search(rf"\b{re.escape(word)}\b", t):
+                continue
+            seen.add(tag)
+            r = conn.execute(
+                """INSERT INTO allergen_statements (formulation_id, statement_kind, allergen, original_text, statement_text)
+                   VALUES (%s,'listed_in_ingredients',%s,%s,%s) ON CONFLICT DO NOTHING""",
+                (fid, tag, it["label_text"], f"{tag} named in the ingredient list"))
+            n += r.rowcount
+    return n

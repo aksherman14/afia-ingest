@@ -1,0 +1,95 @@
+"""Coverage reporting (operator instructions, section 7) and one-off evidence backfills.
+
+Queued work and completed work are reported separately; nothing here estimates.
+"""
+from __future__ import annotations
+
+from .registry import Ctx, handler
+from . import store
+
+
+@handler("allergens.derive")
+def h_allergens_derive(ctx: Ctx):
+    """Backfill 'listed in ingredients' allergen evidence for labels stored before it existed."""
+    last = ctx.checkpoint.get("last_id", 0)
+    n = 0
+    while True:
+        rows = ctx.conn.execute(
+            "SELECT id FROM formulations WHERE id > %s ORDER BY id LIMIT 500", (last,)).fetchall()
+        if not rows:
+            break
+        for r in rows:
+            n += store.derive_listed_allergens(ctx.conn, r["id"])
+            last = r["id"]
+        ctx.conn.execute("UPDATE products SET concerns_dirty=true WHERE id IN "
+                         "(SELECT product_id FROM formulations WHERE id <= %s AND id > %s)",
+                         (last, ctx.checkpoint.get("last_id", 0)))
+        ctx.heartbeat({"last_id": last})
+    ctx.stats["listed_allergens_added"] = n
+
+
+SECTIONS = {
+    "catalog": """
+        SELECT p.product_kind AS category, COALESCE(NULLIF(p.market,''),'unknown') AS market,
+               count(*) AS products,
+               count(*) FILTER (WHERE EXISTS (SELECT 1 FROM product_identifiers i WHERE i.product_id=p.id
+                                AND i.scheme IN ('gtin','isbn13','ndc_package','plu'))) AS with_verified_identifier,
+               count(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM product_identifiers i WHERE i.product_id=p.id
+                                AND i.scheme IN ('gtin','isbn13','ndc_package','plu'))) AS provisional_identity,
+               count(*) FILTER (WHERE p.created_at > now() - interval '1 day') AS added_24h
+          FROM products p WHERE p.merged_into IS NULL AND NOT p.is_fixture
+         GROUP BY 1,2 ORDER BY 3 DESC""",
+    "fields": """
+        SELECT s.product_kind AS category,
+               count(*) FILTER (WHERE ingredients_status='confirmed') AS full_label,
+               count(*) FILTER (WHERE ingredients_status='partial') AS partial_label,
+               count(*) FILTER (WHERE ingredients_status='unknown') AS no_label,
+               count(*) FILTER (WHERE allergens_status<>'unknown') AS allergen_evidence,
+               count(*) FILTER (WHERE name_status='conflicting') AS name_conflicts,
+               count(*) FILTER (WHERE ingredient_origin_status='needs_verification') AS origin_needs_verification,
+               count(*) FILTER (WHERE halal_certificate_status='confirmed') AS halal_certificate,
+               count(*) FILTER (WHERE assessment_status='confirmed') AS assessed_supported,
+               count(*) FILTER (WHERE assessment_status='partial') AS assessed_insufficient_data,
+               count(*) FILTER (WHERE assessment_status='unknown') AS not_yet_assessed
+          FROM v_product_field_status s GROUP BY 1 ORDER BY 1""",
+    "recalls": """
+        SELECT n.authority, count(DISTINCT n.id) AS notices,
+               count(DISTINCT n.id) FILTER (WHERE n.is_open) AS open_notices,
+               count(l.*) FILTER (WHERE l.match_level='possible_product') AS possible_matches,
+               count(l.*) FILTER (WHERE l.match_level='confirmed_product') AS confirmed_product_matches,
+               count(l.*) FILTER (WHERE l.match_level='confirmed_lot') AS confirmed_lot_matches,
+               count(l.*) FILTER (WHERE l.lot_scope='listed_lots') AS lot_limited_links,
+               max(n.status_checked_at) AS last_status_check
+          FROM notices n LEFT JOIN notice_product_links l ON l.notice_id=n.id
+         WHERE NOT n.is_fixture GROUP BY 1 ORDER BY 2 DESC""",
+    "recall_syncs": "SELECT source_id, scope, synced_at, notices_seen FROM recall_source_syncs ORDER BY 1,2",
+    "sources": """
+        SELECT source_id, scope, last_success_at, items_last_run, left(last_error,80) AS last_error
+          FROM source_fetch_state ORDER BY last_success_at DESC NULLS LAST""",
+    "quality": """
+        SELECT (SELECT count(*) FROM review_queue WHERE status='open') AS open_reviews,
+               (SELECT count(*) FROM claims WHERE verification_state='conflict') AS conflicting_claims,
+               (SELECT count(*) FROM products WHERE merged_into IS NOT NULL) AS merged_duplicates,
+               (SELECT count(*) FROM research_gaps WHERE status='open') AS open_research_gaps,
+               (SELECT count(*) FROM jobs WHERE status='dead') AS failed_jobs""",
+    "queue": """
+        SELECT kind,
+               count(*) FILTER (WHERE status='queued') AS queued,
+               count(*) FILTER (WHERE status='running') AS running,
+               count(*) FILTER (WHERE status='succeeded') AS completed,
+               count(*) FILTER (WHERE status='dead') AS failed
+          FROM jobs GROUP BY kind
+        HAVING count(*) FILTER (WHERE status IN ('queued','running','dead')) > 0
+         ORDER BY 2 DESC""",
+}
+
+
+def coverage_report(conn) -> dict[str, list[dict]]:
+    out = {}
+    for name, sql in SECTIONS.items():
+        try:
+            with conn.transaction():
+                out[name] = conn.execute(sql).fetchall()
+        except Exception as e:  # a missing table must not hide the rest of the report
+            out[name] = [{"error": repr(e)[:200]}]
+    return out
