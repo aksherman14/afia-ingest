@@ -124,6 +124,16 @@ def h_reparse_malformed(ctx: Ctx):
             ctx.conn.execute("DELETE FROM formulation_ingredients WHERE formulation_id=%s", (f["id"],))
             store._store_items(ctx.conn, f["id"], parse_label(f["ingredients_text"]).ingredients, None, "ingredient")
             scan_formulation(ctx.conn, f["id"])
+            store.open_origin_gaps(ctx.conn, f["id"], str(f["product_id"]))
             store.derive_listed_allergens(ctx.conn, f["id"])
             ctx.conn.execute("UPDATE products SET concerns_dirty=true WHERE id=%s", (f["product_id"],))
     ctx.stats["reparsed"] = len(rows)
+
+
+@handler("gaps.reopen_orphans")
+def h_reopen_orphans(ctx: Ctx):
+    """Every unresolved origin on a current label must have an open research gap."""
+    n = 0
+    for f in ctx.conn.execute("SELECT id, product_id FROM formulations WHERE is_current").fetchall():
+        n += store.open_origin_gaps(ctx.conn, f["id"], str(f["product_id"]))
+    ctx.stats["gaps_checked"] = n

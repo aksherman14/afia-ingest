@@ -94,4 +94,8 @@ def test_reparse_malformed_rows(conn):
     labels = [r["label_text"] for r in conn.execute(
         "SELECT label_text FROM formulation_ingredients WHERE formulation_id=%s ORDER BY position", (fid,))]
     assert labels == ["Casein hydrolysate (milk) (17%)", "Sugar"]
+    open_gaps = q1(conn, "SELECT count(*) c FROM research_gaps WHERE product_id=%s AND status='open'", pid)["c"]
+    unresolved = q1(conn, """SELECT count(*) c FROM ingredient_origin_evidence oe JOIN formulation_ingredients fi
+                              ON fi.id=oe.formulation_ingredient_id WHERE fi.formulation_id=%s AND oe.origin_status='unresolved'""", fid)["c"]
+    assert open_gaps >= unresolved
     assert q1(conn, "SELECT ingredients_text FROM formulations WHERE id=%s", fid)["ingredients_text"].startswith("Casein")
