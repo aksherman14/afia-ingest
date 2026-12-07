@@ -150,6 +150,12 @@ def main(argv=None):
         from . import queue as _q
         if _q.enqueue(conn, "allergens.derive", "allergens.derive:v1", {}, priority="gap", once=True):
             print("queued: allergens named in ingredients (backfill)")
+        if _q.enqueue(conn, "notice.lots", "notice.lots:v2", {}, priority="notice", once=True):
+            print("queued: re-read recall lot codes")
+        if _q.enqueue(conn, "formulations.reparse_malformed", "formulations.reparse:v1", {}, priority="gap", once=True):
+            print("queued: re-parse labels affected by the percentage parsing bug")
+        if _q.enqueue(conn, "allergens.derive", "allergens.derive:v2", {}, priority="gap", once=True):
+            print("queued: re-derive listed allergens after parser fix")
     elif a.cmd == "run":
         from .workers import Runtime
         Runtime(a.concurrency, a.kinds.split(",") if a.kinds else None, not a.no_scheduler).run()

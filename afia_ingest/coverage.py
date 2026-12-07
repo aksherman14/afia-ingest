@@ -93,3 +93,37 @@ def coverage_report(conn) -> dict[str, list[dict]]:
         except Exception as e:  # a missing table must not hide the rest of the report
             out[name] = [{"error": repr(e)[:200]}]
     return out
+
+
+@handler("formulations.reparse_malformed")
+def h_reparse_malformed(ctx: Ctx):
+    """Re-parse labels whose stored items came from the old '(milk) (17%)' parsing bug. The verbatim
+    ingredient text is kept; only the derived item rows are rebuilt. Research gaps opened for the
+    malformed rows are closed with a note, and fresh ones open for the corrected rows."""
+    from psycopg.types.json import Jsonb
+    from .animal import scan_formulation
+    from .ingredients import parse_label
+    rows = ctx.conn.execute(
+        """SELECT DISTINCT f.id, f.product_id, f.ingredients_text FROM formulations f
+             JOIN formulation_ingredients fi ON fi.formulation_id=f.id
+            WHERE f.ingredients_text IS NOT NULL AND fi.label_text ~ '^[^(]*\\)'""").fetchall()
+    for f in rows:
+        with ctx.conn.transaction():
+            ids = [r["id"] for r in ctx.conn.execute(
+                "SELECT id FROM formulation_ingredients WHERE formulation_id=%s", (f["id"],))]
+            ctx.conn.execute(
+                """UPDATE research_gaps SET status='closed', updated_at=now(),
+                          sources_checked = sources_checked || %s
+                    WHERE product_id=%s AND field = ANY(%s)""",
+                (Jsonb([{"source": "parser", "result": "superseded: label re-parsed after parser fix"}]),
+                 f["product_id"], [f"origin:{i}" for i in ids]))
+            ctx.conn.execute("DELETE FROM ingredient_origin_evidence WHERE formulation_ingredient_id = ANY(%s)", (ids,))
+            ctx.conn.execute("DELETE FROM allergen_statements WHERE formulation_id=%s AND statement_kind='listed_in_ingredients'",
+                             (f["id"],))
+            ctx.conn.execute("UPDATE formulation_ingredients SET parent_id=NULL WHERE formulation_id=%s", (f["id"],))
+            ctx.conn.execute("DELETE FROM formulation_ingredients WHERE formulation_id=%s", (f["id"],))
+            store._store_items(ctx.conn, f["id"], parse_label(f["ingredients_text"]).ingredients, None, "ingredient")
+            scan_formulation(ctx.conn, f["id"])
+            store.derive_listed_allergens(ctx.conn, f["id"])
+            ctx.conn.execute("UPDATE products SET concerns_dirty=true WHERE id=%s", (f["product_id"],))
+    ctx.stats["reparsed"] = len(rows)

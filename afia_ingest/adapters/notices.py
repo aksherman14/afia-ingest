@@ -42,6 +42,11 @@ def extract_gtins(*texts: str | None) -> list[str]:
     return out
 
 
+_CODE_TOKEN = re.compile(r"(?<![A-Za-z0-9\-])(?=[A-Z0-9\-]*[A-Z])(?=[A-Z0-9\-]*\d)[A-Z0-9][A-Z0-9\-]{3,14}(?![A-Za-z0-9\-])")
+_NOT_LOT_CONTEXT = re.compile(r"(?i)\b(model|udi|serial|catalog|cat\.?\s*no|ref|part\s*(no|number)|sku|item\s*(no|number))\b")
+_UNIT = re.compile(r"(?i)^\d+(?:\.\d+)?(OZ|LB|LBS|G|KG|ML|L|CT|PK|FL|MG|MCG)$")
+
+
 def extract_lots(text: str | None) -> list[str]:
     if not text:
         return []
@@ -52,7 +57,22 @@ def extract_lots(text: str | None) -> list[str]:
             if len(tok) >= 3 and re.search(r"\d", tok) and tok.upper() not in ("UPC",):
                 if tok not in lots:
                     lots.append(tok)
-    return lots
+    if lots or _NOT_LOT_CONTEXT.search(text):
+        return lots
+    # Code lists without a "lot" label, e.g. FDA code_info "ZL3FHG (12.6 oz cans) ZL3FMH (12.6 oz cans)".
+    # Only taken when at least two letter+digit codes are present and none looks like a size or barcode.
+    cands = [t for t in _CODE_TOKEN.findall(text) if not _UNIT.match(t)]
+    return list(dict.fromkeys(cands)) if len(set(cands)) >= 2 else []
+
+
+def lot_scope(lots: list[str], lot_text: str | None) -> str:
+    """listed_lots: the notice names its codes. all_lots: it says so explicitly. Otherwise unknown,
+    because a notice without parsed codes may still be limited to some packages."""
+    if lots:
+        return "listed_lots"
+    if lot_text and re.search(r"(?i)\ball (lots|codes|product|expiration|best[- ]by|sizes)\b", lot_text):
+        return "all_lots"
+    return "unknown"
 
 
 def extract_expiry(text: str | None) -> str | None:
@@ -160,7 +180,7 @@ def link_item(conn, notice_id: int, item: dict, *, create_kind: str | None, sour
                      lot_constraints=EXCLUDED.lot_constraints, expiry_text=EXCLUDED.expiry_text,
                      verification_state=EXCLUDED.verification_state, lot_scope=EXCLUDED.lot_scope""",
                 (notice_id, item["id"], p, basis, item["lots"], item["expiry_text"], state,
-                 "listed_lots" if item["lots"] else ("unknown" if lot_limited or item.get("expiry_text") else "all_lots")))
+                 lot_scope(item["lots"], item.get("lot_text"))))
             if state == "needs_review":
                 store.review(conn, "notice_lot_scope", f"{notice_id}:{item['id']}:{p}",
                              "Notice is lot-limited but lots could not be parsed exactly",
@@ -404,3 +424,22 @@ def h_cpsc(ctx: Ctx):
     except Exception as e:
         store.mark_fetch(ctx.conn, "cpsc_recalls", ok=False, error=repr(e)[:500])
         raise
+
+
+@handler("notice.lots")
+def h_notice_lots(ctx: Ctx):
+    """Re-read lot codes for notices stored before code lists without a 'lot' label were understood."""
+    n = 0
+    for it in ctx.conn.execute(
+            "SELECT id, lot_text FROM notice_affected_items WHERE lot_text IS NOT NULL").fetchall():
+        lots = extract_lots(it["lot_text"])
+        scope = lot_scope(lots, it["lot_text"])
+        with ctx.conn.transaction():
+            ctx.conn.execute("UPDATE notice_affected_items SET lots=%s WHERE id=%s AND lots IS DISTINCT FROM %s",
+                             (lots, it["id"], lots))
+            r = ctx.conn.execute(
+                """UPDATE notice_product_links SET lot_constraints=%s, lot_scope=%s
+                    WHERE affected_item_id=%s AND (lot_constraints IS DISTINCT FROM %s OR lot_scope IS DISTINCT FROM %s)""",
+                (lots, scope, it["id"], lots, scope))
+            n += r.rowcount
+    ctx.stats["links_updated"] = n

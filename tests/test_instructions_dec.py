@@ -71,3 +71,27 @@ def test_coverage_report_sections(conn):
     rep = coverage_report(conn)
     assert set(rep) >= {"catalog", "fields", "recalls", "queue", "quality"}
     assert not any("error" in (rows[0] if rows else {}) for rows in rep.values())
+
+
+def test_unlabeled_lot_codes_and_trailing_percent(conn):
+    from afia_ingest.adapters.notices import extract_lots, lot_scope
+    t = "ZL3FHG (12.6 oz cans) ZL3FMH (12.6 oz cans) ZL3FRW (19.8 oz cans)"
+    assert extract_lots(t) == ["ZL3FHG", "ZL3FMH", "ZL3FRW"] and lot_scope(extract_lots(t), t) == "listed_lots"
+    assert lot_scope([], "Model 12AB34, Serial 99XY88") == "unknown"      # never assume every lot
+    from afia_ingest.ingredients import parse_label
+    it = parse_label("Casein hydrolysate (milk) (17%), Sugar.").ingredients[0]
+    assert it.label_text == "Casein hydrolysate (milk) (17%)" and it.percent == 17.0 and not it.children
+
+
+def test_reparse_malformed_rows(conn):
+    pid = food(conn, "195000000331", "Casein hydrolysate (milk) (17%), Sugar.")
+    fid = q1(conn, "SELECT id FROM formulations WHERE product_id=%s AND is_current", pid)["id"]
+    # simulate a row stored by the old parser
+    conn.execute("""INSERT INTO formulation_ingredients (formulation_id, position, label_text, normalized_name, role)
+                    VALUES (%s, 9, 'MILK) (17%%', 'milk) (17%%', 'ingredient')""", (fid,))
+    queue.enqueue(conn, "formulations.reparse_malformed", "formulations.reparse:t", {}, priority="gap")
+    drain(conn, kinds=["formulations.reparse_malformed"])
+    labels = [r["label_text"] for r in conn.execute(
+        "SELECT label_text FROM formulation_ingredients WHERE formulation_id=%s ORDER BY position", (fid,))]
+    assert labels == ["Casein hydrolysate (milk) (17%)", "Sugar"]
+    assert q1(conn, "SELECT ingredients_text FROM formulations WHERE id=%s", fid)["ingredients_text"].startswith("Casein")

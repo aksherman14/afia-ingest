@@ -17,11 +17,8 @@ ALTER TABLE notice_product_links ADD COLUMN IF NOT EXISTS match_level text NOT N
   CHECK (match_level IN ('possible_product','confirmed_product','confirmed_lot'));
 ALTER TABLE notice_product_links ADD COLUMN IF NOT EXISTS lot_scope text NOT NULL DEFAULT 'unknown'
   CHECK (lot_scope IN ('all_lots','listed_lots','unknown'));
-UPDATE notice_product_links l SET lot_scope = CASE
-    WHEN cardinality(l.lot_constraints) > 0 THEN 'listed_lots'
-    WHEN i.lot_text IS NULL OR i.lot_text !~* '(lot|batch|use by|exp|best by|code)' THEN 'all_lots'
-    ELSE 'unknown' END
-  FROM notice_affected_items i WHERE i.id = l.affected_item_id;
+UPDATE notice_product_links SET lot_scope = 'listed_lots' WHERE cardinality(lot_constraints) > 0;
+-- Everything else stays 'unknown' until the notice.lots job re-reads the code text.
 
 -- Each source sync that compared the whole catalog against a regulator feed. A product with
 -- identifiers and no matching notice was "checked, nothing found" as of synced_at.

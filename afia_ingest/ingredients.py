@@ -160,6 +160,13 @@ def _parse_item(raw: str) -> ParsedIngredient | None:
     raw = _LESS_THAN.sub("", raw)
     if not raw:
         return None
+    # "Casein hydrolysate (milk) (17%)": a trailing percentage group after another group is the
+    # item's own percentage, not part of the first group.
+    trailing_pct, verbatim = None, raw
+    tp = re.search(r"\s*[(\[]\s*(\d+(?:[.,]\d+)?)\s*%\s*[)\]]\s*$", raw)
+    if tp and re.search(r"[(\[]", raw[:tp.start()]):
+        trailing_pct = float(tp.group(1).replace(",", "."))
+        raw = raw[:tp.start()].strip()
     m = re.match(r"^([^(\[]*?)\s*[(\[](.*)[)\]]\s*(.*)$", raw, re.S)
     children: list[ParsedIngredient] = []
     origin_from_inner = None
@@ -171,10 +178,14 @@ def _parse_item(raw: str) -> ParsedIngredient | None:
     pm = _PCT.search(inner if inner_is_pct else head)
     if pm:
         pct = float(pm.group(1).replace(",", "."))
+    if trailing_pct is not None:
+        pct = trailing_pct
     func = None
     if inner and not inner_is_pct:
         low = inner.lower().strip()
-        if "," not in inner and len(low.split()) <= 3 and _declared_origin(inner) and \
+        if low in ALLERGEN_WORDS:
+            pass   # "(milk)", "(soy)": allergen qualifier of the item, not a separate sub-ingredient
+        elif "," not in inner and len(low.split()) <= 3 and _declared_origin(inner) and \
                 re.fullmatch(r"(from\s+)?[a-z\- ]+?(\s+source[d]?)?", low):
             # 'Gelatin (Pork)', 'Mono- and diglycerides (from vegetable oil)'
             origin_from_inner = _declared_origin(inner)
@@ -193,7 +204,7 @@ def _parse_item(raw: str) -> ParsedIngredient | None:
     name = normalize_name(head if head.strip() else raw)
     if not name:
         return None
-    return ParsedIngredient(label_text=raw, normalized=name, percent=pct,
+    return ParsedIngredient(label_text=verbatim, normalized=name, percent=pct,
                             declared_origin=origin_from_inner or _declared_origin(head), declared_function=func,
                             alcohol_declared=bool(re.search(r"\b(alcohol|ethanol)\b", raw, re.I)),
                             children=children)
