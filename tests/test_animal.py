@@ -1,4 +1,5 @@
 """Pork / animal-origin / ethanol evidence across non-food and food products."""
+from afia_ingest.animal import PATTERN_VERSION
 from afia_ingest import queue, store
 from afia_ingest.adapters import dailymed, imports, openfoodfacts
 from afia_ingest.workers import drain
@@ -133,4 +134,4 @@ def test_rescan_keeps_stronger_evidence(conn):
     drain(conn)
     e = q1(conn, "SELECT * FROM ingredient_origin_evidence WHERE formulation_ingredient_id=%s", fi)
     assert e["origin_status"] == "resolved" and e["origin_value"] == "bovine"
-    assert q1(conn, "SELECT animal_scan_version FROM formulations WHERE product_id=%s", pid)["animal_scan_version"] == 1
+    assert q1(conn, "SELECT animal_scan_version FROM formulations WHERE product_id=%s", pid)["animal_scan_version"] == PATTERN_VERSION

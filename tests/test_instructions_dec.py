@@ -99,3 +99,22 @@ def test_reparse_malformed_rows(conn):
                               ON fi.id=oe.formulation_ingredient_id WHERE fi.formulation_id=%s AND oe.origin_status='unresolved'""", fid)["c"]
     assert open_gaps >= unresolved
     assert q1(conn, "SELECT ingredients_text FROM formulations WHERE id=%s", fid)["ingredients_text"].startswith("Casein")
+
+
+def test_declared_plant_origin_is_not_animal(conn):
+    pid = food(conn, "195000000348", "Vegetable oil (palm olein, coconut oil, soy oil), Sugar.")
+    rows = conn.execute(
+        """SELECT fi.label_text, oe.animal_derived FROM formulations f JOIN formulation_ingredients fi ON fi.formulation_id=f.id
+             JOIN ingredient_origin_evidence oe ON oe.formulation_ingredient_id=fi.id WHERE f.product_id=%s""", (pid,)).fetchall()
+    assert rows and not any(r["animal_derived"] for r in rows)
+    # a label scanned under the old pattern version is corrected by the rescan
+    conn.execute("""UPDATE ingredient_origin_evidence SET animal_derived=true, material_kind='derivative'
+                     WHERE formulation_ingredient_id IN (SELECT fi.id FROM formulations f JOIN formulation_ingredients fi
+                       ON fi.formulation_id=f.id WHERE f.product_id=%s)""", (pid,))
+    conn.execute("UPDATE formulations SET animal_scan_version=1 WHERE product_id=%s", (pid,))
+    queue.enqueue(conn, "animal.rescan", "animal.rescan:t", {}, priority="refresh")
+    drain(conn, kinds=["animal.rescan"])
+    rows = conn.execute(
+        """SELECT oe.animal_derived, oe.origin_value FROM formulations f JOIN formulation_ingredients fi ON fi.formulation_id=f.id
+             JOIN ingredient_origin_evidence oe ON oe.formulation_ingredient_id=fi.id WHERE f.product_id=%s""", (pid,)).fetchall()
+    assert not any(r["animal_derived"] for r in rows) and {r["origin_value"] for r in rows} == {"plant"}

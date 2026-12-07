@@ -18,7 +18,7 @@ from dataclasses import dataclass
 
 from .db import Jsonb
 
-PATTERN_VERSION = 1
+PATTERN_VERSION = 2   # 2: a declared plant/microbial origin is not animal-derived
 
 # ---------------------------------------------------------------- reference patterns
 SYNTHETIC = re.compile(
@@ -150,7 +150,9 @@ def _upsert_finding(conn, fi_id: int, label_text: str, f: AnimalFinding, excerpt
     if f.animal_derived is None and not f.contains_ethanol:
         return
     status = "resolved" if (f.species or f.animal_derived is False) else "unresolved"
-    origin_value = f.species if f.species else ("synthetic" if f.animal_derived is False else None)
+    origin_value = f.species if f.species else (
+        (f.material_kind if f.material_kind in ("plant", "microbial", "mineral") else "synthetic")
+        if f.animal_derived is False else None)
     cur = conn.execute("SELECT * FROM ingredient_origin_evidence WHERE formulation_ingredient_id=%s",
                        (fi_id,)).fetchone()
     note = {"source": source, "result": (f"label states {f.matched!r}" if f.matched else "ethanol named on label"),
@@ -198,7 +200,12 @@ def scan_formulation(conn, formulation_id: int, *, document_text: str | None = N
     for it in items:
         finding = classify(it["label_text"] + (f" ({it['declared_origin']})" if it["declared_origin"] else ""))
         if finding.animal_derived is None and it["declared_origin"]:
-            finding = AnimalFinding(True, it["declared_origin"], "derivative", it["declared_origin"], finding.contains_ethanol)
+            # A declared origin settles the question either way: "(from vegetable oil)" is NOT animal-derived.
+            if it["declared_origin"] in ("plant", "microbial", "synthetic", "mineral"):
+                finding = AnimalFinding(False, None, it["declared_origin"], f"declared {it['declared_origin']} origin",
+                                        finding.contains_ethanol)
+            else:
+                finding = AnimalFinding(True, it["declared_origin"], "derivative", it["declared_origin"], finding.contains_ethanol)
         _upsert_finding(conn, it["id"], it["label_text"], finding)
         if finding.species == "porcine":
             counts["porcine"] += 1
