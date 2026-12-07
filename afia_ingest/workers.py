@@ -248,17 +248,32 @@ class Runtime:
         self.current: dict[int, tuple[str, float]] = {}
         self.beats: dict[int, float] = {}
         self.pause_growth = False
+        self.kind_cache: dict[str, tuple[float, list[str]]] = {}
         import socket
         import os
         self.host = f"{socket.gethostname()}:{os.getpid()}"
 
+    def _next_kind(self, conn, lane, turn: int):
+        """Round-robin over the kinds that have ready work in this lane (list refreshed each minute)."""
+        if not lane:
+            return None
+        ts, kinds = self.kind_cache.get(lane, (0, []))
+        if time.time() - ts > 60:
+            kinds = queue.ready_kinds(conn, lane)
+            self.kind_cache[lane] = (time.time(), kinds)
+        return kinds[turn % len(kinds)] if kinds else None
+
     def _worker(self, i: int):
         conn = connect()
         idle = 1.0
+        turn = i
+        lane = queue.lane_for(i, self.concurrency)
         while not self.stop.is_set():
             self.beats[i] = time.time()
             try:
-                job = queue.claim(conn, self.kinds, settings.lease_seconds, lane=queue.lane_for(i, self.concurrency))
+                turn += 1
+                job = queue.claim(conn, self.kinds, settings.lease_seconds, lane=lane,
+                                  prefer_kind=self._next_kind(conn, lane, turn))
                 if job and self.pause_growth and job["priority"] >= GROWTH_KINDS_PRIORITY:
                     queue.fail(conn, job, "paused: database over budget", retry_after=6 * 3600)
                     job = None

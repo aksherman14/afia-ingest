@@ -130,3 +130,29 @@ def test_validation_pass_runs_offline(conn, monkeypatch):
     assert out["run_id"] and "lookup" in out and out["lookup"]["cases"]["unknown"]["found"] is False
     assert out["propagation"]["replay_processed_item"]["duplicates_created"] is False
     assert q1(conn, "SELECT summary FROM validation_runs WHERE id=%s", out["run_id"])["summary"]
+
+
+def test_rotation_reaches_a_starved_kind(conn):
+    for i in range(50):
+        queue.enqueue(conn, "off.product", f"off.product:rot{i}", {"barcode": "x"}, priority="gap")
+    queue.enqueue(conn, "dm.spl", "dm.spl:rot", {"setid": "x"}, priority="refresh")
+    kinds = queue.ready_kinds(conn, "enrich")
+    assert "dm.spl" in kinds and "off.product" in kinds
+    job = queue.claim(conn, lane="enrich", prefer_kind="dm.spl")
+    assert job["kind"] == "dm.spl"
+
+
+def test_notice_names_are_clean_and_repairable(conn):
+    from afia_ingest.adapters.notices import notice_display_name
+    assert notice_display_name("Acme Oats 12 oz. UPC 0 12345 67890 5, Lot 24A1") == "Acme Oats 12 oz"
+    rec = {"recall_number": "F-9998-2026", "status": "Ongoing", "classification": "Class II", "reason_for_recall": "x",
+           "recalling_firm": "Acme", "report_date": "20261201",
+           "product_description": "Acme Oats 12 oz UPC 0 12345 67890 5 " + "detail " * 60, "code_info": ""}
+    nid = notices.ingest_fda_enforcement(conn, rec, "food", is_fixture=True)
+    pid = q1(conn, "SELECT product_id FROM notice_product_links WHERE notice_id=%s", nid)["product_id"]
+    assert q1(conn, "SELECT canonical_name FROM products WHERE id=%s", pid)["canonical_name"] == "Acme Oats 12 oz"
+    # an old-style name (first 300 characters of the description) is repaired by the job
+    conn.execute("UPDATE products SET canonical_name=left(%s,300) WHERE id=%s", (rec["product_description"], pid))
+    queue.enqueue(conn, "notice.names", "notice.names:t", {}, priority="gap")
+    drain(conn, kinds=["notice.names"])
+    assert q1(conn, "SELECT canonical_name FROM products WHERE id=%s", pid)["canonical_name"] == "Acme Oats 12 oz"

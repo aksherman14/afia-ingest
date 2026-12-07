@@ -65,6 +65,25 @@ def extract_lots(text: str | None) -> list[str]:
     return list(dict.fromkeys(cands)) if len(set(cands)) >= 2 else []
 
 
+_NAME_STOP = re.compile(r"(?i)[,;]?\s*\b(upc|gtin|ean|lot|lots|batch|use[\s-]*by|best[\s-]*by|exp(?:iration)?|ndc|"
+                        r"catalog|cat\.?\s*no|model|ref|sku|item\s*(?:no|number|#)|serial|udi|product\s*code|code)\b")
+
+
+def notice_display_name(desc: str | None, limit: int = 160) -> str | None:
+    """A product name from a recall description: the text before identifiers and codes, cut at a word
+    boundary. The full description stays on the product as the 'created_from_notice' claim."""
+    if not desc:
+        return None
+    t = re.sub(r"\s+", " ", desc).strip()
+    m = _NAME_STOP.search(t)
+    if m and m.start() >= 12:
+        t = t[:m.start()]
+    t = t.strip(" ,;:-.")
+    if len(t) > limit:
+        t = t[:limit].rsplit(" ", 1)[0].rstrip(" ,;:-") + "…"
+    return t or None
+
+
 def lot_scope(lots: list[str], lot_text: str | None) -> str:
     """listed_lots: the notice names its codes. all_lots: it says so explicitly. Otherwise unknown,
     because a notice without parsed codes may still be limited to some packages."""
@@ -163,7 +182,7 @@ def link_item(conn, notice_id: int, item: dict, *, create_kind: str | None, sour
         if not pids and create_kind and scheme == "gtin":
             # Notice names an exact GTIN we have not seen: create the product so it can be enriched.
             pid, _ = store.get_or_create_product(conn, "gtin", value, kind=create_kind, fields={
-                "canonical_name": (item.get("product_description") or "")[:300] or None,
+                "canonical_name": notice_display_name(item.get("product_description")),
                 "brand": item.get("brand")}, source_id=source_id, is_fixture=is_fixture)
             store.add_claim(conn, "product", pid, "created_from_notice", item.get("product_description"),
                             source_id=source_id, scope={"notice_id": notice_id})
@@ -443,3 +462,27 @@ def h_notice_lots(ctx: Ctx):
                 (lots, scope, it["id"], lots, scope))
             n += r.rowcount
     ctx.stats["links_updated"] = n
+
+
+@handler("notice.names")
+def h_notice_names(ctx: Ctx):
+    """Repair names that were copied from recall descriptions (cut at 300 characters, or full of codes).
+    Only names Afia itself derived from a notice are changed; the full description stays as a claim."""
+    n = 0
+    rows = ctx.conn.execute(
+        """SELECT p.id, p.canonical_name, c.original_value FROM products p
+             JOIN claims c ON c.subject_id=p.id::text AND c.field='created_from_notice'
+            WHERE p.canonical_name IS NOT NULL AND c.original_value IS NOT NULL
+              AND left(c.original_value, 300) = p.canonical_name""").fetchall()
+    for r in rows:
+        name = notice_display_name(r["original_value"])
+        if name and name != r["canonical_name"]:
+            with ctx.conn.transaction():
+                ctx.conn.execute("UPDATE products SET canonical_name=%s, updated_at=now() WHERE id=%s", (name, r["id"]))
+                store.add_claim(ctx.conn, "product", str(r["id"]), "canonical_name_from_notice", name,
+                                source_id="openfda_enforcement", verification_state="unverified",
+                                scope={"derived_from": "created_from_notice", "previous_name": r["canonical_name"][:300]})
+            n += 1
+        if n and n % 1000 == 0:
+            ctx.heartbeat()
+    ctx.stats["renamed"] = n

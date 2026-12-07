@@ -46,7 +46,7 @@ def enqueue(conn, kind: str, dedupe_key: str, payload: dict | None = None, *,
 # scoring, recalls or reports. A worker thread first looks in its own lane, then takes any job.
 ASSESS_KINDS = ["concerns.product", "concerns.refresh", "concerns.daily", "companies.refresh", "report.daily", "gap.sweep",
                 "allergens.derive", "notice.lots", "formulations.reparse_malformed",
-                "animal.rescan", "gaps.reopen_orphans"]
+                "animal.rescan", "gaps.reopen_orphans", "notice.names"]
 LANES = {
     "assess": ("kind = ANY(%(assess)s)", {"assess": ASSESS_KINDS}),
     "notice": ("priority <= 10", {}),
@@ -64,11 +64,25 @@ def lane_for(i: int, concurrency: int) -> str | None:
     return order[i] if i < len(order) else "enrich"
 
 
+def ready_kinds(conn, lane: str | None) -> list[str]:
+    """Kinds with work ready now in this lane (used to rotate fairly between them)."""
+    where, extra = LANES[lane] if lane else ("TRUE", {})
+    return [r["kind"] for r in conn.execute(
+        f"SELECT kind FROM jobs WHERE status='queued' AND run_at <= now() AND {where} GROUP BY kind ORDER BY kind",
+        extra)]
+
+
 def claim(conn, kinds: list[str] | None = None, lease_seconds: int = 300, worker_id: str = WORKER_ID,
-          lane: str | None = None):
+          lane: str | None = None, prefer_kind: str | None = None):
+    """Claim the next job. With prefer_kind, that kind goes first within the lane, so one large backlog
+    (e.g. 60,000 Open Food Facts lookups) cannot hold back other kinds sharing the lane forever."""
     with conn.transaction():
         row = None
-        for where, extra in ([LANES[lane]] if lane else []) + [("TRUE", {})]:
+        tiers = []
+        if lane and prefer_kind:
+            w, e = LANES[lane]
+            tiers.append((f"({w}) AND kind = %(prefer)s", {**e, "prefer": prefer_kind}))
+        for where, extra in tiers + ([LANES[lane]] if lane else []) + [("TRUE", {})]:
             row = conn.execute(
                 f"""SELECT id FROM jobs
                      WHERE status = 'queued' AND run_at <= now() AND {where}

@@ -41,15 +41,24 @@ class Live:
         self.last = 0.0
 
     def get(self, url, params=None):
-        wait = 0.8 - (time.time() - self.last)     # stay well under source rate limits
-        if wait > 0:
-            time.sleep(wait)
-        self.last = time.time()
-        try:
-            r = self.c.get(url, params=params)
-            return r.status_code, (r.json() if "json" in r.headers.get("content-type", "") else None)
-        except Exception as e:
-            return 0, {"error": repr(e)[:200]}
+        for attempt in range(3):
+            wait = 2.0 - (time.time() - self.last)     # the workers share these sources' rate limits
+            if wait > 0:
+                time.sleep(wait)
+            self.last = time.time()
+            try:
+                r = self.c.get(url, params=params)
+            except Exception as e:
+                return 0, {"error": repr(e)[:200]}
+            if r.status_code in (429, 503) and attempt < 2:
+                time.sleep(30 * (attempt + 1))
+                continue
+            try:
+                body = r.json()
+            except Exception:
+                body = None
+            return r.status_code, body
+        return 429, None
 
 
 # ----------------------------------------------------------------------------- 1. Afia ID 38
@@ -110,10 +119,13 @@ ranked AS (
     FROM base b)
 SELECT * FROM ranked WHERE rn <= %(per)s
 UNION
-SELECT b.*, 0 FROM base b WHERE lbrand = ANY(%(store_brands)s) OR market <> 'US'
-   OR id IN (SELECT p2.id FROM products p2 JOIN products p3 ON p3.brand=p2.brand AND p3.id<>p2.id
+(SELECT b.*, 0 FROM base b WHERE lbrand = ANY(%(store_brands)s) ORDER BY md5(id::text || %(seed)s) LIMIT 12)
+UNION
+(SELECT b.*, 0 FROM base b WHERE market <> 'US' ORDER BY md5(id::text || %(seed)s) LIMIT 8)
+UNION
+(SELECT b.*, 0 FROM base b WHERE id IN (SELECT p2.id FROM products p2 JOIN products p3 ON p3.brand=p2.brand AND p3.id<>p2.id
               AND afia_name_key(p3.canonical_name)=afia_name_key(p2.canonical_name) AND p3.size_text IS DISTINCT FROM p2.size_text
-             WHERE p2.brand IS NOT NULL LIMIT 20)
+             WHERE p2.brand IS NOT NULL LIMIT 10))
 LIMIT %(limit)s
 """
 
@@ -198,6 +210,66 @@ def compare_notice(conn, live: Live, r: dict) -> dict:
     return res
 
 
+def compare_fdc(conn, live: Live, r: dict) -> dict:
+    fid = conn.execute("SELECT value FROM product_identifiers WHERE product_id=%s AND scheme='fdc_id' LIMIT 1",
+                       (r["id"],)).fetchone()
+    if not fid or not settings.fdc_api_key:
+        return {"source": "usda_fdc", "result": "no_live_check", "reason": "no FDC id or API key"}
+    st, f = live.get(f"https://api.nal.usda.gov/fdc/v1/food/{fid['value']}", {"api_key": settings.fdc_api_key})
+    res = {"source": "usda_fdc", "live_status": st}
+    if st != 200 or not f:
+        res["result"] = "not_in_live_source" if st == 404 else "source_unreachable"
+        return res
+    issues = []
+    try:
+        if normalize_gtin(f.get("gtinUpc") or "") != r["gtin"]:
+            issues.append("barcode_mismatch")
+    except InvalidIdentifier:
+        issues.append("live_code_not_gtin")
+    raw = re.sub(r"\D", "", f.get("gtinUpc") or "")
+    if raw.startswith("0") and r["raw_value"] and not r["raw_value"].startswith("0"):
+        issues.append("leading_zero_dropped")
+    stored = conn.execute("""SELECT ingredients_text FROM formulations WHERE product_id=%s AND is_current AND source_id='usda_fdc'
+                              ORDER BY id DESC LIMIT 1""", (r["id"],)).fetchone()
+    lt, stx = (f.get("ingredients") or "").strip(), ((stored or {}).get("ingredients_text") or "").strip()
+    if lt and stx and lt != stx:
+        issues.append("label_truncated" if lt.startswith(stx) else "label_changed_in_source")
+    elif lt and not stx:
+        issues.append("label_available_not_stored")
+    if f.get("description") and r["canonical_name"] and _norm(f["description"]) != _norm(r["canonical_name"]):
+        issues.append("name_differs_unrecorded" if not conn.execute(
+            "SELECT 1 FROM claims WHERE subject_id=%s AND field='canonical_name'", (str(r["id"]),)).fetchone()
+            else "name_conflict_recorded")
+    if (f.get("marketCountry") or "United States") != "United States" and r["market"] == "US":
+        issues.append("market_not_supported_by_source")
+    res["issues"] = issues
+    res["result"] = "match" if not [i for i in issues if i != "name_conflict_recorded"] else "issues"
+    return res
+
+
+def compare_cpsc(conn, live: Live, r: dict) -> dict:
+    n = conn.execute("""SELECT n.official_id FROM notice_product_links l JOIN notices n ON n.id=l.notice_id
+                         WHERE l.product_id=%s AND n.authority='CPSC' LIMIT 1""", (r["id"],)).fetchone()
+    if not n:
+        return {"source": "cpsc_recalls", "result": "no_live_check", "reason": "no CPSC link"}
+    st, data = live.get("https://www.saferproducts.gov/RestWebServices/Recall",
+                        {"format": "json", "RecallNumber": n["official_id"]})
+    res = {"source": "cpsc_recalls", "live_status": st, "notice": n["official_id"]}
+    if st != 200 or not data:
+        res["result"] = "source_unreachable" if st != 404 else "not_in_live_source"
+        return res
+    codes = set()
+    for rec in data:
+        for u in rec.get("ProductUPCs") or []:
+            try:
+                codes.add(normalize_gtin(u.get("UPC") or ""))
+            except InvalidIdentifier:
+                pass
+    res["issues"] = [] if r["gtin"] in codes else ["barcode_not_on_live_notice"]
+    res["result"] = "match" if not res["issues"] else "issues"
+    return res
+
+
 def sample_check(conn, n: int) -> dict:
     live = Live()
     per = max(4, n // 12)
@@ -211,6 +283,10 @@ def sample_check(conn, n: int) -> dict:
             res = compare_off(conn, live, r)
         elif src == "openfda_enforcement":
             res = compare_notice(conn, live, r)
+        elif src == "usda_fdc":
+            res = compare_fdc(conn, live, r)
+        elif src == "cpsc_recalls":
+            res = compare_cpsc(conn, live, r)
         else:
             res = {"source": src, "result": "no_live_check", "reason": "no live comparison implemented for this source"}
         res.update(afia_no=r["afia_no"], kind=r["product_kind"], gtin=r["gtin"], has_label=r["has_label"],
@@ -218,8 +294,9 @@ def sample_check(conn, n: int) -> dict:
         # Fix through the normal workflow: re-fetch the product so the stored label/size catches up.
         if set(res.get("issues", [])) & {"label_changed_in_source", "label_available_not_stored", "label_truncated",
                                          "size_available_not_stored"}:
-            if queue.enqueue(conn, "off.product", f"off.product:{r['gtin']}:revalidate", {"barcode": r["gtin"],
-                             "site": res["source"]}, priority="notice"):
+            kind, payload = (("fdc.gtin", {"gtin": r["gtin"]}) if res["source"] == "usda_fdc"
+                             else ("off.product", {"barcode": r["gtin"], "site": res["source"]}))
+            if queue.enqueue(conn, kind, f"{kind}:{r['gtin']}:revalidate", payload, priority="notice"):
                 fixes += 1
                 res["fix"] = "requeued source fetch"
         out.append(res)
@@ -348,6 +425,17 @@ def propagation(conn) -> dict:
                                     "duplicates_created": after["products"] > before["products"],
                                     "current_labels_ok": after["current_labels"] == before["current_labels"],
                                     "origins_unchanged_or_stronger": after["origins"] == before["origins"]}
+    # (a2) replay the stored source record itself (no network): must be a no-op
+    obs = conn.execute("""SELECT o.source_id, o.payload FROM formulations f JOIN source_observations o ON o.id=f.source_observation_id
+                           WHERE f.product_id=%s AND f.is_current AND o.source_id = ANY(%s) ORDER BY f.id DESC LIMIT 1""",
+                       (p["id"], list(OFF_SITES))).fetchone()
+    if obs:
+        from .adapters.openfoodfacts import ingest_off_product
+        b2 = dict(snap())
+        ingest_off_product(conn, obs["source_id"], obs["payload"])
+        a2 = dict(snap())
+        out["replay_stored_record"] = {"source": obs["source_id"], "before": b2, "after": a2,
+                                       "identical": a2 == b2}
     # (b) retry a failed job
     dead = conn.execute("SELECT id, kind, last_error FROM jobs WHERE status='dead' ORDER BY id DESC LIMIT 1").fetchone()
     if dead:

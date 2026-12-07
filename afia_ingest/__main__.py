@@ -156,6 +156,8 @@ def main(argv=None):
         if _q.enqueue(conn, "formulations.reparse_malformed", "formulations.reparse:v1", {}, priority="gap", once=True):
             print("queued: re-parse labels affected by the percentage parsing bug")
         _q.enqueue(conn, "gaps.reopen_orphans", "gaps.reopen_orphans:v1", {}, priority="gap", once=True)
+        _q.enqueue(conn, "notice.names", "notice.names:v1", {}, priority="gap", once=True)
+        _q.enqueue(conn, "formulations.reparse_malformed", "formulations.reparse:v2", {}, priority="gap", once=True)
         if _q.enqueue(conn, "allergens.derive", "allergens.derive:v2", {}, priority="gap", once=True):
             print("queued: re-derive listed allergens after parser fix")
     elif a.cmd == "run":
