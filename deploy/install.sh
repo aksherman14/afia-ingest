@@ -22,7 +22,7 @@ if [ ! -f .env ]; then
 POSTGRES_PASSWORD=$PG
 SCANNER_RO_PASSWORD=$RO
 AFIA_ENV=production
-AFIA_CONTACT=Afia Marketplace ingestion (ops@afiaon.com)
+AFIA_CONTACT="Afia Marketplace ingestion (ops@afiaon.com)"
 WORKER_CONCURRENCY=6
 OPENFDA_API_KEY=$(ask OPENFDA_API_KEY)
 FDC_API_KEY=$(ask FDC_API_KEY)
@@ -45,6 +45,7 @@ DB_BUDGET_GB=150
 ENV
   chmod 600 .env
 fi
+sed -i 's/^AFIA_CONTACT=\([^"].*\)$/AFIA_CONTACT="\1"/' .env   # older .env files had it unquoted
 set -a; . ./.env; set +a
 
 echo "== starting database and workers"

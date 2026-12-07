@@ -40,7 +40,7 @@ S=(-i ~/.ssh/afia -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15)
 for i in $(seq 1 40); do ssh "${S[@]}" ubuntu@"$IP" true 2>/dev/null && break; sleep 10; done
 scp "${S[@]}" ~/.ssh/afia_deploy ubuntu@"$IP":/tmp/afia_deploy &&
 ssh "${S[@]}" ubuntu@"$IP" "sudo install -m600 -D /tmp/afia_deploy /root/.ssh/afia_deploy && rm /tmp/afia_deploy &&
-  sudo apt-get install -y -qq git >/dev/null; [ -d /opt/afia-ingest/.git ] ||
-  sudo GIT_SSH_COMMAND='ssh -i /root/.ssh/afia_deploy -o StrictHostKeyChecking=accept-new' git clone -q git@github.com:aksherman14/afia-ingest.git /opt/afia-ingest &&
+  sudo apt-get install -y -qq git >/dev/null; export GIT_SSH_COMMAND='ssh -i /root/.ssh/afia_deploy -o StrictHostKeyChecking=accept-new';
+  if [ -d /opt/afia-ingest/.git ]; then sudo -E git -C /opt/afia-ingest pull -q; else sudo -E git clone -q git@github.com:aksherman14/afia-ingest.git /opt/afia-ingest; fi &&
   cd /opt/afia-ingest && sudo REPORT_EMAIL=shermanov.cloud@gmail.com bash deploy/setup_temp_server.sh 2>&1 | tail -40"
 echo "== DONE"
