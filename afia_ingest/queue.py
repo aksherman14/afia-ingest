@@ -44,7 +44,7 @@ def enqueue(conn, kind: str, dedupe_key: str, payload: dict | None = None, *,
 
 # Lanes keep each kind of work moving: a big discovery or enrichment backlog must never starve
 # scoring, recalls or reports. A worker thread first looks in its own lane, then takes any job.
-ASSESS_KINDS = ["concerns.refresh", "concerns.daily", "companies.refresh", "report.daily", "gap.sweep",
+ASSESS_KINDS = ["concerns.product", "concerns.refresh", "concerns.daily", "companies.refresh", "report.daily", "gap.sweep",
                 "allergens.derive", "notice.lots", "formulations.reparse_malformed",
                 "animal.rescan", "gaps.reopen_orphans"]
 LANES = {

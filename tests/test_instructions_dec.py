@@ -118,3 +118,15 @@ def test_declared_plant_origin_is_not_animal(conn):
         """SELECT oe.animal_derived, oe.origin_value FROM formulations f JOIN formulation_ingredients fi ON fi.formulation_id=f.id
              JOIN ingredient_origin_evidence oe ON oe.formulation_ingredient_id=fi.id WHERE f.product_id=%s""", (pid,)).fetchall()
     assert not any(r["animal_derived"] for r in rows) and {r["origin_value"] for r in rows} == {"plant"}
+
+
+def test_validation_pass_runs_offline(conn, monkeypatch):
+    """Smoke test: the pass completes and records a run even when sources are unreachable."""
+    import afia_ingest.validate as v
+    monkeypatch.setattr(v, "connect", lambda: conn)
+    monkeypatch.setattr(v.Live, "get", lambda self, url, params=None: (0, {"error": "offline"}))
+    food(conn, "195000000355", "Sugar, Whey (milk).")
+    out = v.run(sample=5)
+    assert out["run_id"] and "lookup" in out and out["lookup"]["cases"]["unknown"]["found"] is False
+    assert out["propagation"]["replay_processed_item"]["duplicates_created"] is False
+    assert q1(conn, "SELECT summary FROM validation_runs WHERE id=%s", out["run_id"])["summary"]

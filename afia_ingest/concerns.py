@@ -215,6 +215,12 @@ def h_concerns_refresh(ctx: Ctx):
         ctx.enqueue("concerns.refresh", "concerns.refresh:more", {}, priority="refresh")
 
 
+@handler("concerns.product")
+def h_concerns_product(ctx: Ctx):
+    """Re-score one product now (used when a stale assessment is found)."""
+    refresh_product(ctx.conn, ctx.payload["product_id"])
+
+
 @handler("concerns.daily")
 def h_concerns_daily(ctx: Ctx):
     """Date-driven changes (certificate expiry) need a daily re-check."""

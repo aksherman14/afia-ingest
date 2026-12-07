@@ -283,12 +283,41 @@ def assess(conn, product_id: str) -> dict[str, dict]:
                 r["position"] in (IM, IN) for r in rs_list):
             worst = "certified_halal" if not rs_list else worst
         out[s] = {"position": worst, "reasons": rs_list[:30]}
+    inputs = assessment_inputs(conn, product_id)
     with conn.transaction():
         for s, v in out.items():
             conn.execute(
-                """INSERT INTO product_madhab_assessments (product_id, school, position, reasons, ruleset_version, ruleset_status)
-                   VALUES (%s,%s,%s,%s,%s,%s)
+                """INSERT INTO product_madhab_assessments (product_id, school, position, reasons, ruleset_version, ruleset_status,
+                                                         input_revision, assessed_inputs)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
                    ON CONFLICT (product_id, school) DO UPDATE SET position=EXCLUDED.position, reasons=EXCLUDED.reasons,
-                     ruleset_version=EXCLUDED.ruleset_version, ruleset_status=EXCLUDED.ruleset_status, updated_at=now()""",
-                (product_id, s, v["position"], Jsonb(v["reasons"]), RULESET_VERSION, rs["status"]))
+                     ruleset_version=EXCLUDED.ruleset_version, ruleset_status=EXCLUDED.ruleset_status,
+                     input_revision=EXCLUDED.input_revision, assessed_inputs=EXCLUDED.assessed_inputs, updated_at=now()""",
+                (product_id, s, v["position"], Jsonb(v["reasons"]), RULESET_VERSION, rs["status"],
+                 inputs["revision"], Jsonb(inputs)))
     return out
+
+
+def assessment_inputs(conn, product_id: str) -> dict:
+    """The exact evidence an assessment reads, summarized so a later check can tell whether the stored
+    result still matches the live inputs (label versions, origin findings, certificates, recalls)."""
+    import hashlib
+    import json
+    labels = [dict(r) for r in conn.execute(
+        """SELECT id, source_id, label_version, content_hash FROM formulations
+            WHERE product_id=%s AND is_current ORDER BY id""", (product_id,))]
+    origin = conn.execute(
+        """SELECT count(*) n, max(oe.updated_at)::text latest,
+                  count(*) FILTER (WHERE oe.origin_status='unresolved') unresolved
+             FROM ingredient_origin_evidence oe JOIN formulation_ingredients fi ON fi.id=oe.formulation_ingredient_id
+             JOIN formulations f ON f.id=fi.formulation_id WHERE f.product_id=%s AND f.is_current""",
+        (product_id,)).fetchone()
+    certs = [r["certification_id"] for r in conn.execute(
+        "SELECT certification_id FROM certification_links WHERE subject_type='product' AND subject_id=%s ORDER BY 1",
+        (str(product_id),))]
+    notices = [r["notice_id"] for r in conn.execute(
+        "SELECT DISTINCT notice_id FROM notice_product_links WHERE product_id=%s ORDER BY 1", (product_id,))]
+    body = {"ruleset_version": RULESET_VERSION, "labels": labels, "origin": dict(origin),
+            "certifications": certs, "notices": notices}
+    body["revision"] = hashlib.sha256(json.dumps(body, sort_keys=True, default=str).encode()).hexdigest()[:16]
+    return body

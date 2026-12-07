@@ -125,6 +125,7 @@ def main(argv=None):
     r.add_argument("--no-scheduler", action="store_true")
     sub.add_parser("schedule")
     sub.add_parser("coverage")
+    va = sub.add_parser("validate"); va.add_argument("--sample", type=int, default=150)
     e = sub.add_parser("enqueue")
     e.add_argument("kind"); e.add_argument("payload", nargs="?", default="{}")
     e.add_argument("--priority", default="gap"); e.add_argument("--key")
@@ -184,6 +185,9 @@ def main(argv=None):
         print(render_text(build_report(conn, d)))
     elif a.cmd == "status":
         cmd_status(conn)
+    elif a.cmd == "validate":
+        from .validate import main as vmain
+        vmain(a.sample)
     elif a.cmd == "coverage":
         from .coverage import coverage_report
         for name, rows in coverage_report(conn).items():
