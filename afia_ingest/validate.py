@@ -451,8 +451,9 @@ def run(sample: int = 150) -> dict:
     res["headline"] = headline(conn)
     summary = {k: v for k, v in res.items() if k != "sample"}
     summary["sample"] = {k: v for k, v in res["sample"].items() if k != "rows"}
+    plain = lambda x: json.loads(json.dumps(x, default=str))   # noqa: E731  (timestamps -> text)
     conn.execute("UPDATE validation_runs SET finished_at=now(), summary=%s, details=%s WHERE id=%s",
-                 (Jsonb(summary), Jsonb(res), run_id))
+                 (Jsonb(plain(summary)), Jsonb(plain(res)), run_id))
     summary["run_id"] = run_id
     return summary
 
