@@ -11,7 +11,7 @@ SOURCES = [
     dict(id="openfoodfacts", name="Open Food Facts", publisher="Open Food Facts", source_kind="api",
          base_url="https://world.openfoodfacts.org", license="ODbL 1.0 (database), DbCL (contents), CC BY-SA (images)",
          reuse_terms="Share-alike for derived databases; attribute Open Food Facts.",
-         attribution="Data from Open Food Facts (openfoodfacts.org), ODbL", rate_per_minute=40,
+         attribution="Data from Open Food Facts (openfoodfacts.org), ODbL", rate_per_minute=15,
          notes="Crowdsourced; label text is contributor-entered. Prefer manufacturer label when they disagree. "
                "Daily delta exports at static.openfoodfacts.org/data/delta/."),
     dict(id="openbeautyfacts", name="Open Beauty Facts", publisher="Open Food Facts", source_kind="api",
