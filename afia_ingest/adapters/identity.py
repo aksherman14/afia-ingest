@@ -72,8 +72,16 @@ def h_upc_lookup(ctx: Ctx):
     used = cur.get("count", 0) if cur.get("day") == today else 0
     if used >= DAILY_LIMIT:
         raise RetryableError("UPCitemdb daily limit reached", retry_after=6 * 3600)
-    data = ctx.get_json("upcitemdb", UPCITEMDB, {"upc": gtin.lstrip("0").zfill(12)})
+    # Count the attempt before calling: a refused (429) call still uses the free plan's daily allowance,
+    # and counting only successes let refused calls repeat all day.
     store.mark_fetch(ctx.conn, "upcitemdb", "daily", ok=True, cursor={"day": today, "count": used + 1})
+    try:
+        data = ctx.get_json("upcitemdb", UPCITEMDB, {"upc": gtin.lstrip("0").zfill(12)})
+    except Exception as e:
+        if "429" in str(e):   # the provider says today's allowance is gone: stop for the day
+            store.mark_fetch(ctx.conn, "upcitemdb", "daily", ok=True, cursor={"day": today, "count": DAILY_LIMIT})
+            raise RetryableError("UPCitemdb daily allowance used up", retry_after=6 * 3600)
+        raise
     with ctx.conn.transaction():
         for item in data.get("items") or []:
             from ..identifiers import try_gtin
