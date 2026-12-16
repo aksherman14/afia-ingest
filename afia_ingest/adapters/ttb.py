@@ -67,6 +67,21 @@ def ingest_permits(conn, rows: list[dict], file_url: str, *, is_fixture=False) -
     return n
 
 
+def permit_rows(data) -> list[dict]:
+    """The file is {"Definitions": ["Permit_Number - ...", ...], "Permit Data": [[...], ...]}:
+    rows are lists in the order of the definitions."""
+    if isinstance(data, list):
+        return [r for r in data if isinstance(r, dict)]
+    rows = data.get("Permit Data") or []
+    if rows and isinstance(rows[0], dict):
+        return rows
+    cols = [str(d).split(" - ")[0].strip() for d in data.get("Definitions") or []]
+    if not cols:
+        cols = ["Permit_Number", "Owner_Name", "Operating_Name", "Street", "City", "State", "Prem_Zip",
+                "Prem_County", "Industry_Type", "New_Permit_Flag"]
+    return [dict(zip(cols, r)) for r in rows if isinstance(r, list)]
+
+
 @handler("ttb.permittees")
 def h_ttb_permittees(ctx: Ctx):
     import json
@@ -77,9 +92,7 @@ def h_ttb_permittees(ctx: Ctx):
         raise PermanentError("TTB page lists no FRL_All_Permits.json file")
     url = urljoin(PAGE, m.group(0))
     data = json.loads(ctx.get_bytes("ttb_permittees", url).decode("utf-8-sig", "replace"))
-    rows = data.get("Permit Data") if isinstance(data, dict) else data
-    rows = rows if isinstance(rows, list) else next((v for v in data.values() if isinstance(v, list) and v
-                                                     and isinstance(v[0], dict)), [])
+    rows = permit_rows(data)
     total = 0
     for i in range(0, len(rows), 2000):
         total += ingest_permits(ctx.conn, rows[i:i + 2000], url, is_fixture=ctx.is_fixture)

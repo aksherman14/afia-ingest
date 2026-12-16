@@ -209,3 +209,13 @@ def test_drug_size_is_amount_not_package_type():
     xml = (pathlib.Path(__file__).resolve().parent.parent / "fixtures" / "dailymed_spl.xml").read_text()
     sizes = [p["size_text"] for prod in parse_spl(xml)["products"] for p in prod["packages"]]
     assert sizes == ["100 TABLET in 1 BOTTLE", "24 TABLET in 1 BOTTLE"]
+
+
+def test_ttb_file_rows_are_lists_in_definition_order():
+    data = {"Definitions": ["Permit_Number - Primary identifier", "Owner_Name - Owner", "Operating_Name - DBA",
+                            "Street - x", "City - x", "State - x", "Prem_Zip - x", "Prem_County - x",
+                            "Industry_Type - x", "New_Permit_Flag - x"],
+            "Permit Data": [["AK-I-15000", "ROGER ROM WINE IMPORTS LLC", "", "7721 X", "ANCHORAGE", "AK", "99507",
+                             "ANCHORAGE", "Importer (Alcohol)", 0]]}
+    r = ttb.permit_rows(data)[0]
+    assert r["Permit_Number"] == "AK-I-15000" and r["Industry_Type"] == "Importer (Alcohol)" and r["State"] == "AK"
