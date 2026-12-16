@@ -16,7 +16,11 @@ from .notices import relink_identifier
 API = __import__("os").environ.get("DSLD_API", "https://api.ods.od.nih.gov/dsld/v9")
 PAGE = "https://dsld.od.nih.gov/label/{id}"
 BATCH = 100              # labels per job
-STOP_AFTER_MISSES = 3000  # consecutive unused IDs past the newest label: the scan has reached the end
+# Label IDs are sparse (about 215,000 labels spread over IDs up to ~340,000, with long unused
+# stretches), so the scan never stops early: it covers every ID up to MIN_SCAN_END, then keeps
+# going until STOP_AFTER_MISSES consecutive IDs are unused.
+MIN_SCAN_END = int(__import__("os").environ.get("DSLD_MIN_SCAN_END", "400000"))
+STOP_AFTER_MISSES = 5000
 
 
 def _row_text(r: dict) -> str:
@@ -126,7 +130,7 @@ def h_dsld_scan(ctx: Ctx):
             misses += 1
         ctx.heartbeat({"done": i - start + 1})
     nxt = start + BATCH
-    finished = misses >= STOP_AFTER_MISSES
+    finished = nxt > MIN_SCAN_END and misses >= STOP_AFTER_MISSES
     store.mark_fetch(ctx.conn, "nih_dsld", "scan", ok=True, items=found,
                      cursor={"next": 1 if finished else nxt, "misses": 0 if finished else misses,
                              "last_full_pass_end": nxt if finished else cur.get("last_full_pass_end")})
