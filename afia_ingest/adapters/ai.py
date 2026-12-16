@@ -168,12 +168,95 @@ def store_ai_label(conn, product_id: str, out: dict, *, source_url: str, verifie
         store.record_check(conn, product_id, "ingredients", "manufacturer_web", reason)
 
 
+# ------------------------------------------------------------------ crawl hygiene
+# Locale path segments such as /ca/fr_ca/, /de-de/, /uk/: Afia covers the US market, so pages
+# for other countries are not crawled (their labels and materials can differ from the US ones).
+_PAIR_SEG = re.compile(r"^([a-z]{2})[_-]([a-z]{2})$", re.I)
+_COUNTRY_SEG = {"ca", "uk", "gb", "au", "nz", "ie", "de", "fr", "es", "it", "nl", "be", "ch", "at", "se", "no", "dk",
+                "fi", "pl", "pt", "br", "mx", "jp", "kr", "cn", "hk", "tw", "sg", "ae", "sa", "za", "ru", "tr", "cz",
+                "gr", "hu", "ro", "il", "ar", "cl", "ph", "th", "vn", "eu", "intl", "int", "row", "emea", "apac",
+                "latam", "uae", "ksa", "ja", "zh", "ko"}
+REFUSALS_TO_BLOCK = 10
+BLOCK_DAYS = 30
+
+
+def non_us_page(url: str) -> bool:
+    from urllib.parse import urlparse
+    u = urlparse(url)
+    host = u.netloc.lower()
+    tld = host.rsplit(".", 1)[-1]
+    if len(tld) == 2 and tld not in ("us", "co", "io", "ai", "me", "tv"):
+        return True                      # country-code domains (.ca, .co.uk, .de ...)
+    if host.split(".")[0] in ("ca", "uk", "au", "de", "fr", "eu", "mx", "jp", "es", "it", "nl", "br", "in"):
+        return True                      # ca.brand.com
+    segs = [x for x in u.path.split("/") if x][:2]
+    for seg in (x.lower() for x in segs):
+        if seg in _COUNTRY_SEG:
+            return True
+        m = _PAIR_SEG.match(seg)
+        if m and "us" not in (m.group(1), m.group(2)):
+            return True              # fr_ca, de-de, en-gb ... (en-us / us-en are US)
+    return False
+
+
+def _host(url: str) -> str:
+    from urllib.parse import urlparse
+    return urlparse(url).netloc.lower()
+
+
+def host_blocked(conn, host: str) -> bool:
+    row = conn.execute("SELECT blocked_until > now() AS b FROM host_access WHERE host=%s", (host,)).fetchone()
+    return bool(row and row["b"])
+
+
+def note_host(conn, host: str, status: int | None, ok: bool) -> bool:
+    """Count a page result for the host. Returns True when the host has just been blocked:
+    it then refuses Afia (401/403) and has never served a page."""
+    row = conn.execute(
+        """INSERT INTO host_access (host, refused, ok, last_status) VALUES (%s, %s, %s, %s)
+           ON CONFLICT (host) DO UPDATE SET refused = host_access.refused + EXCLUDED.refused,
+               ok = host_access.ok + EXCLUDED.ok, last_status = EXCLUDED.last_status, updated_at = now()
+           RETURNING refused, ok, blocked_until""",
+        (host, 0 if ok else 1, 1 if ok else 0, status)).fetchone()
+    if not ok and row["refused"] >= REFUSALS_TO_BLOCK and row["ok"] == 0 and not row["blocked_until"]:
+        conn.execute("UPDATE host_access SET blocked_until = now() + make_interval(days => %s) WHERE host=%s",
+                     (BLOCK_DAYS, host))
+        skip_host_pages(conn, host, "site refuses automated access")
+        return True
+    return False
+
+
+def skip_host_pages(conn, host: str, why: str) -> int:
+    return conn.execute(
+        """UPDATE jobs SET status='skipped', finished_at=now(), lease_until=NULL, last_error=%s
+            WHERE kind='ai.extract_page' AND status='queued'
+              AND (payload->>'url' LIKE %s OR payload->>'url' LIKE %s)""",
+        (why, f"https://{host}/%", f"http://{host}/%")).rowcount
+
+
 @handler("ai.extract_page")
 def h_ai_extract_page(ctx: Ctx):
     """Product page -> label/materials evidence. Rules first; the model only when rules find
     nothing on a relevant page. Identity: given product, one barcode on the page, or brand+style code."""
     pid, url = ctx.payload.get("product_id"), ctx.payload["url"]
-    html = ctx.get_bytes("manufacturer_web", url).decode("utf-8", errors="replace")
+    host = _host(url)
+    if host_blocked(ctx.conn, host):
+        ctx.stats["skipped"] = "host refuses automated access"
+        return
+    if not pid and non_us_page(url):
+        ctx.stats["skipped"] = "page for a market outside the US"
+        return
+    try:
+        html = ctx.get_bytes("manufacturer_web", url).decode("utf-8", errors="replace")
+    except PermanentError as e:
+        m = re.search(r"HTTP (401|403)\b", str(e))
+        if not m:
+            raise
+        # The site refuses automated access: counted per host, not retried page by page.
+        note_host(ctx.conn, host, int(m.group(1)), ok=False)
+        ctx.stats["refused"] = int(m.group(1))
+        return
+    note_host(ctx.conn, host, 200, ok=True)
     page = html_to_text(html)[:60000]
     out = deterministic_extract(page)
     method = "deterministic"
@@ -262,6 +345,9 @@ def h_site_crawl(ctx: Ctx):
     pl = ctx.payload
     root = pl.get("site") or "{0.scheme}://{0.netloc}".format(urlparse(pl["sitemap_url"]))
     root = root.rstrip("/")
+    if host_blocked(ctx.conn, _host(root)) or non_us_page(root + "/"):
+        ctx.stats["skipped"] = "site refuses automated access or is outside the US"
+        return
     rp = RobotFileParser()
     try:
         robots = ctx.get_bytes("manufacturer_web", root + "/robots.txt").decode("utf-8", "replace")
@@ -284,7 +370,7 @@ def h_site_crawl(ctx: Ctx):
         for loc in re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", xml):
             if re.search(r"\.xml(\.gz)?$", loc):
                 ctx.enqueue("site.crawl", f"site.crawl:{loc}", dict(pl, sitemap_url=loc), priority="discovery")
-            elif pat.search(loc) and rp.can_fetch("*", loc) and n < cap:
+            elif pat.search(loc) and rp.can_fetch("*", loc) and n < cap and not non_us_page(loc):
                 if ctx.enqueue("ai.extract_page", f"ai.extract_page:{loc}",
                                {"url": loc, "kind": pl.get("kind", "consumer_good"), "brand": pl.get("brand")},
                                priority="discovery"):

@@ -34,6 +34,22 @@ def drug_upc(raw_ndc: str) -> str | None:
     return (body + str(gtin_check_digit(body))).zfill(14)
 
 
+def package_size(num, unit_name: str | None, package_form: str | None) -> str | None:
+    """'30 TABLET in 1 BOTTLE' from the package quantity. None when the SPL states no amount:
+    the package type alone (BOX, BOTTLE) is not a size."""
+    if num is None or not num.get("value"):
+        return None
+    v = num.get("value")
+    try:
+        v = f"{float(v):g}"
+    except ValueError:
+        pass
+    unit = num.get("unit")
+    unit = unit_name if unit in (None, "", "1") else unit
+    out = f"{v} {unit}".strip() if unit else v
+    return f"{out} in 1 {package_form}" if package_form else out
+
+
 def parse_spl(xml_text: str) -> dict:
     root = ET.fromstring(xml_text)
     doc_code = root.find("v3:code", NS).get("code")
@@ -74,12 +90,20 @@ def parse_spl(xml_text: str) -> dict:
                              "quantity": float(num.get("value")) if role == "active" and num is not None and num.get("value") else None,
                              "unit": num.get("unit") if role == "active" and num is not None else None})
         packages = []
-        for pkg in inner.iter("{urn:hl7-org:v3}containerPackagedProduct"):
+        unit_name = (form or "").split(",")[0].strip() or None
+        for ac in inner.iter("{urn:hl7-org:v3}asContent"):
+            pkg = ac.find("v3:containerPackagedProduct", NS)
+            if pkg is None:
+                continue
             c = pkg.find("v3:code", NS)
             if c is not None and c.get("code"):
                 desc = pkg.find("v3:formCode", NS)
-                packages.append({"ndc": c.get("code"),
-                                 "package_form": desc.get("displayName") if desc is not None else None})
+                pform = desc.get("displayName") if desc is not None else None
+                # An outer package holds inner packages (1 BOTTLE in 1 CARTON), not doses.
+                inner_pkg = pkg.find("v3:asContent/v3:containerPackagedProduct/v3:formCode", NS)
+                unit = inner_pkg.get("displayName") if inner_pkg is not None else unit_name
+                packages.append({"ndc": c.get("code"), "package_form": pform,
+                                 "size_text": package_size(ac.find("v3:quantity/v3:numerator", NS), unit, pform)})
         # Keep only outermost-and-inner unique package NDCs.
         seen, uniq = set(), []
         for p in packages:
@@ -118,7 +142,7 @@ def ingest_spl(conn, xml_text: str, *, is_fixture=False) -> list[str]:
                     conn, "ndc_package", ndc, kind=spl["kind"], fields={
                         "canonical_name": prod["name"], "manufacturer": spl["labeler"], "brand": prod["name"],
                         "strength": strength, "dosage_form": prod["dosage_form"],
-                        "size_text": pkg.get("package_form")},
+                        "size_text": pkg.get("size_text")},
                     source_id="dailymed", raw_value=pkg["ndc"], is_fixture=is_fixture)
                 # The set id is shared by several packages, so it is kept as a claim, not an identifier.
                 upc = drug_upc(pkg["ndc"])
@@ -139,6 +163,10 @@ def ingest_spl(conn, xml_text: str, *, is_fixture=False) -> list[str]:
                     completeness="complete" if prod["ingredients"] else "unavailable")
                 from ..animal import scan_formulation
                 scan_formulation(conn, fid, document_text=spl.get("text"), source_url=url, source_id="dailymed")
+                if pkg.get("package_form"):
+                    store.add_claim(conn, "product", pid, "package_type", pkg["package_form"], source_id="dailymed",
+                                    observation_id=obs, source_url=url, verification_state="verified",
+                                    scope={"ndc_package": ndc})
                 store.add_claim(conn, "product", pid, "spl_set_id", spl["setid"], source_id="dailymed",
                                 observation_id=obs, source_url=url, verification_state="verified",
                                 scope={"ndc_package": ndc, "version": spl["version"]})

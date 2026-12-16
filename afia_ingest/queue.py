@@ -46,7 +46,7 @@ def enqueue(conn, kind: str, dedupe_key: str, payload: dict | None = None, *,
 # scoring, recalls or reports. A worker thread first looks in its own lane, then takes any job.
 ASSESS_KINDS = ["concerns.product", "concerns.refresh", "concerns.daily", "companies.refresh", "report.daily", "gap.sweep",
                 "allergens.derive", "notice.lots", "formulations.reparse_malformed",
-                "animal.rescan", "gaps.reopen_orphans", "notice.names"]
+                "animal.rescan", "gaps.reopen_orphans", "notice.names", "crawl.cleanup", "drug.size_repair"]
 LANES = {
     "assess": ("kind = ANY(%(assess)s)", {"assess": ASSESS_KINDS}),
     "notice": ("priority <= 10", {}),

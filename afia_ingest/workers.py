@@ -20,7 +20,7 @@ from .registry import HANDLERS, Ctx, handler
 from .sources import credentials_ok
 
 # Import adapters so their handlers register.
-from .adapters import ai, books, bulk, collectors, dailymed, fdc, identity, notices, openfoodfacts, produce, restaurants  # noqa: F401
+from .adapters import ai, books, bulk, collectors, dailymed, dsld, fdc, identity, notices, openfoodfacts, produce, restaurants, ttb  # noqa: F401
 from . import companies  # noqa: F401
 from . import concerns  # noqa: F401
 from . import coverage  # noqa: F401
@@ -42,6 +42,9 @@ PERIODIC = [
     ("concerns.refresh", "concerns.refresh", {}, "gap", 300, None),
     ("concerns.daily", "concerns.daily", {}, "refresh", 3600 * 24, None),
     ("companies.refresh", "companies.refresh", {}, "refresh", 3600 * 24, None),
+    # Bulk releases: each checks for a newer file and imports it once.
+    ("fdc.bulk", "fdc.bulk", {}, "discovery", 3600 * 24 * 7, "usda_fdc"),
+    ("ttb.permittees", "ttb.permittees", {}, "refresh", 3600 * 24 * 7, "ttb_permittees"),
 ]
 
 # Broad discovery seeds; expanded continuously by brand/category coverage.
@@ -229,7 +232,8 @@ def drain(conn, *, ctx_factory=None, max_jobs=10_000, kinds=None) -> dict:
     return counts
 
 
-MAX_JOB_SECONDS = {"pdp.year": 8 * 3600, "pur.year": 8 * 3600, "off.delta_file": 6 * 3600, "animal.rescan": 6 * 3600,
+MAX_JOB_SECONDS = {"off.dump": 36 * 3600, "fdc.bulk": 24 * 3600, "crawl.cleanup": 3 * 3600,
+                   "drug.size_repair": 3 * 3600, "pdp.year": 8 * 3600, "pur.year": 8 * 3600, "off.delta_file": 6 * 3600, "animal.rescan": 6 * 3600,
                    "concerns.refresh": 6 * 3600, "companies.refresh": 3 * 3600}
 DEFAULT_MAX_JOB_SECONDS = 2 * 3600
 DB_BUDGET_GB = float(__import__("os").environ.get("DB_BUDGET_GB", "150"))

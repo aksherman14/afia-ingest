@@ -232,3 +232,108 @@ def h_off_delta_file(ctx: Ctx):
             if i % 500 == 0:
                 ctx.heartbeat({"line": i})
     ctx.stats["ingested"] = n
+
+
+# ------------------------------------------------------------------ full exports
+# The full daily export of each database replaces tens of thousands of single-barcode API calls.
+# Kept: every product sold in the US, plus any barcode Afia already holds or has queued for
+# lookup (whatever its market), so existing products get what they are missing.
+DUMPS = {
+    "openfoodfacts": "https://static.openfoodfacts.org/data/openfoodfacts-products.jsonl.gz",
+    "openbeautyfacts": "https://static.openbeautyfacts.org/data/openbeautyfacts-products.jsonl.gz",
+    "openproductsfacts": "https://static.openproductsfacts.org/data/openproductsfacts-products.jsonl.gz",
+    "openpetfoodfacts": "https://static.openpetfoodfacts.org/data/openpetfoodfacts-products.jsonl.gz",
+}
+DUMP_ORDER = ("openfoodfacts", "openbeautyfacts", "openpetfoodfacts", "openproductsfacts")
+_KEEP = set(FIELDS.split(","))
+_CODE = re.compile(rb'"code"\s*:\s*"([^"]{1,40})"')
+
+
+def wanted_codes(conn, site: str) -> set[str]:
+    """Barcodes Afia holds or is waiting to look up on this site, in raw digit form and
+    without leading zeros (the export spells codes as contributors entered them)."""
+    codes = set()
+    for r in conn.execute("SELECT value FROM product_identifiers WHERE scheme IN ('gtin','off_code')"):
+        codes.add(r["value"].lstrip("0"))
+    for r in conn.execute(
+            """SELECT payload->>'barcode' AS b FROM jobs WHERE kind='off.product' AND status='queued'
+                  AND COALESCE(payload->>'site','openfoodfacts')=%s""", (site,)):
+        if r["b"]:
+            codes.add(r["b"].lstrip("0"))
+    codes.discard("")
+    return codes
+
+
+def trim(p: dict) -> dict:
+    """Only the fields the API lookups store: the export carries far more (nutrition, images,
+    edit history) that Afia does not use."""
+    return {k: v for k, v in p.items() if k in _KEEP}
+
+
+def ingest_dump_file(ctx, site: str, path: str, *, start_line: int = 0, wanted: set[str] | None = None) -> dict:
+    wanted = wanted if wanted is not None else wanted_codes(ctx.conn, site)
+    stats = {"lines": 0, "us": 0, "known": 0, "ingested": 0, "bad": 0}
+    with gzip.open(path, "rb") as fh:
+        for i, line in enumerate(fh):
+            if i < start_line:
+                continue
+            stats["lines"] = i + 1
+            if i % 5000 == 0:
+                ctx.heartbeat({"line": i, **{k: v for k, v in stats.items() if k != "lines"}})
+            us = b"en:united-states" in line
+            m = _CODE.search(line)
+            code = m.group(1).decode("utf-8", "replace").strip() if m else ""
+            known = bool(code) and code.lstrip("0") in wanted
+            if not (us or known):
+                continue
+            try:
+                p = json.loads(line)
+            except json.JSONDecodeError:
+                stats["bad"] += 1
+                continue
+            if us and "en:united-states" not in (p.get("countries_tags") or []):
+                us = False
+                if not known:
+                    continue
+            try:
+                if ingest_off_product(ctx.conn, site, trim(p), is_fixture=ctx.is_fixture):
+                    stats["ingested"] += 1
+                    stats["us"] += us
+                    stats["known"] += known
+            except Exception as e:     # one malformed record never stops the import
+                stats["bad"] += 1
+                store.review(ctx.conn, "bulk_record", f"{site}:{code}", f"export record not stored: {e!r}"[:300], {})
+    return stats
+
+
+@handler("off.dump")
+def h_off_dump(ctx: Ctx):
+    """payload: site. Downloads the site's full export, ingests it, records the run, then
+    settles the queued single-barcode lookups that the export has answered."""
+    from . import bulkfiles
+    site = ctx.payload.get("site", "openfoodfacts")
+    url = DUMPS[site]
+    name = f"{site}-products.jsonl.gz"
+    started = ctx.checkpoint.get("started") or ctx.conn.execute("SELECT now()::text AS t").fetchone()["t"]
+    ctx.heartbeat({**ctx.checkpoint, "started": started})
+    path = bulkfiles.download(ctx, site, url, name)
+    stats = ingest_dump_file(ctx, site, path, start_line=int(ctx.checkpoint.get("line", 0)))
+    with ctx.conn.transaction():
+        store.observe(ctx.conn, site, f"export:{started[:10]}", {"export": url, **stats}, url=url,
+                      is_fixture=ctx.is_fixture)
+        # Lookups queued before this export started are answered by it: the product was stored
+        # above if the export has it, and the API would not find it either if the export does not.
+        n = ctx.conn.execute(
+            """UPDATE jobs SET status='skipped', finished_at=now(), lease_until=NULL,
+                      last_error='answered by full export of ' || %s
+                WHERE kind='off.product' AND status='queued' AND created_at < %s::timestamptz
+                  AND COALESCE(payload->>'site','openfoodfacts')=%s""", (started[:10], started, site)).rowcount
+        store.mark_fetch(ctx.conn, site, "export", ok=True, items=stats["ingested"],
+                         cursor={"last_export": started, **stats, "lookups_settled": n})
+    ctx.stats.update(stats, lookups_settled=n)
+    if not ctx.is_fixture:
+        bulkfiles.remove(name)
+    order = list(DUMP_ORDER)
+    if site in order and order.index(site) + 1 < len(order):
+        nxt = order[order.index(site) + 1]
+        ctx.enqueue("off.dump", f"off.dump:{nxt}:v1", {"site": nxt}, priority="discovery", once=True)

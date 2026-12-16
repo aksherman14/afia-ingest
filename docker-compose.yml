@@ -21,7 +21,7 @@ services:
     restart: always
   worker:
     build: .
-    volumes: [./config:/app/config:ro]
+    volumes: [./config:/app/config:ro, bulkdata:/data]
     depends_on:
       db: {condition: service_healthy}
     env_file: .env
@@ -36,3 +36,4 @@ services:
     restart: always
 volumes:
   pgdata:
+  bulkdata:

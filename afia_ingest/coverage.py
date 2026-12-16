@@ -137,3 +137,72 @@ def h_reopen_orphans(ctx: Ctx):
     for f in ctx.conn.execute("SELECT id, product_id FROM formulations WHERE is_current").fetchall():
         n += store.open_origin_gaps(ctx.conn, f["id"], str(f["product_id"]))
     ctx.stats["gaps_checked"] = n
+
+
+@handler("crawl.cleanup")
+def h_crawl_cleanup(ctx: Ctx):
+    """One-off: skip queued page reads that are for other countries, and block hosts that have
+    only ever refused Afia (their queued pages are skipped, not retried one by one)."""
+    import re
+    from .adapters.ai import non_us_page, skip_host_pages, REFUSALS_TO_BLOCK, BLOCK_DAYS
+    last, skipped = ctx.checkpoint.get("last_id", 0), 0
+    while True:
+        rows = ctx.conn.execute(
+            """SELECT id, payload->>'url' AS url FROM jobs WHERE kind='ai.extract_page' AND status='queued'
+                 AND payload->>'product_id' IS NULL AND id > %s ORDER BY id LIMIT 5000""", (last,)).fetchall()
+        if not rows:
+            break
+        ids = [r["id"] for r in rows if r["url"] and non_us_page(r["url"])]
+        if ids:
+            skipped += ctx.conn.execute(
+                """UPDATE jobs SET status='skipped', finished_at=now(), last_error='page for a market outside the US'
+                    WHERE id = ANY(%s) AND status='queued'""", (ids,)).rowcount
+        last = rows[-1]["id"]
+        ctx.heartbeat({"last_id": last})
+    hosts = ctx.conn.execute(
+        """WITH r AS (SELECT substring(payload->>'url' from '^https?://([^/]+)') AS host,
+                             (status='dead' AND last_error ~ 'HTTP (401|403)') AS refused,
+                             status='succeeded' AS ok
+                        FROM jobs WHERE kind='ai.extract_page' AND status IN ('dead','succeeded'))
+           SELECT lower(host) AS host, count(*) FILTER (WHERE refused) AS refused, count(*) FILTER (WHERE ok) AS ok
+             FROM r WHERE host IS NOT NULL GROUP BY 1""").fetchall()
+    blocked = 0
+    for h in hosts:
+        ctx.conn.execute(
+            """INSERT INTO host_access (host, refused, ok) VALUES (%s,%s,%s)
+               ON CONFLICT (host) DO UPDATE SET refused=GREATEST(host_access.refused, EXCLUDED.refused),
+                   ok=GREATEST(host_access.ok, EXCLUDED.ok), updated_at=now()""", (h["host"], h["refused"], h["ok"]))
+        if h["refused"] >= REFUSALS_TO_BLOCK and h["ok"] == 0:
+            ctx.conn.execute("UPDATE host_access SET blocked_until=now()+make_interval(days => %s) WHERE host=%s",
+                             (BLOCK_DAYS, h["host"]))
+            skipped += skip_host_pages(ctx.conn, h["host"], "site refuses automated access")
+            blocked += 1
+    ctx.stats.update(pages_skipped=skipped, hosts_blocked=blocked)
+
+
+@handler("drug.size_repair")
+def h_drug_size_repair(ctx: Ctx):
+    """One-off: drug products whose size held the package type (BOX, BOTTLE) from DailyMed.
+    The package type is kept as a claim, the size is cleared, and the label is re-read so the
+    real amount ('30 TABLET in 1 BOTTLE') fills it."""
+    rows = ctx.conn.execute(
+        """SELECT p.id, p.size_text,
+                  (SELECT c.original_value FROM claims c WHERE c.subject_type='product' AND c.subject_id=p.id::text
+                      AND c.field='spl_set_id' ORDER BY c.id DESC LIMIT 1) AS setid
+             FROM products p
+            WHERE p.size_text ~ '^[A-Za-z][A-Za-z ,/()-]*$'
+              AND EXISTS (SELECT 1 FROM product_identifiers i WHERE i.product_id=p.id AND i.scheme='ndc_package')""").fetchall()
+    n = q = 0
+    for r in rows:
+        with ctx.conn.transaction():
+            store.add_claim(ctx.conn, "product", r["id"], "package_type", r["size_text"], source_id="dailymed",
+                            verification_state="verified", identity_issue="moved from size by repair")
+            ctx.conn.execute("UPDATE products SET size_text=NULL, updated_at=now() WHERE id=%s AND size_text=%s",
+                             (r["id"], r["size_text"]))
+            n += 1
+            if r["setid"] and ctx.enqueue("dm.spl", f"dm.spl:{r['setid']}:resize", {"setid": r["setid"]},
+                                          priority="refresh"):
+                q += 1
+        if n % 1000 == 0:
+            ctx.heartbeat({"done": n})
+    ctx.stats.update(sizes_cleared=n, labels_requeued=q)

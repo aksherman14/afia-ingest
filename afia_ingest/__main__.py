@@ -160,6 +160,21 @@ def main(argv=None):
         _q.enqueue(conn, "formulations.reparse_malformed", "formulations.reparse:v2", {}, priority="gap", once=True)
         if _q.enqueue(conn, "allergens.derive", "allergens.derive:v2", {}, priority="gap", once=True):
             print("queued: re-derive listed allergens after parser fix")
+        # Dec 16: bulk sources and crawl hygiene (each runs once; later releases come from the schedule).
+        if _q.enqueue(conn, "crawl.cleanup", "crawl.cleanup:v1", {}, priority="gap", once=True):
+            print("queued: skip non-US pages, block hosts that refuse access")
+        if _q.enqueue(conn, "drug.size_repair", "drug.size_repair:v1", {}, priority="gap", once=True):
+            print("queued: move drug package types out of the size field")
+        # The four exports run one after another (each queues the next when it finishes).
+        if _q.enqueue(conn, "off.dump", "off.dump:openfoodfacts:v1", {"site": "openfoodfacts"},
+                      priority="discovery", once=True):
+            print("queued: full export imports (Open Food Facts, then Beauty, Pet Food, Products)")
+        if _q.enqueue(conn, "fdc.bulk", "fdc.bulk", {}, priority="discovery"):
+            print("queued: USDA Branded Foods release import")
+        if _q.enqueue(conn, "dsld.scan", "dsld.scan:1", {"start": 1}, priority="discovery", once=True):
+            print("queued: NIH supplement label scan")
+        if _q.enqueue(conn, "ttb.permittees", "ttb.permittees", {}, priority="refresh"):
+            print("queued: TTB alcohol permit holders")
     elif a.cmd == "run":
         from .workers import Runtime
         Runtime(a.concurrency, a.kinds.split(",") if a.kinds else None, not a.no_scheduler).run()
