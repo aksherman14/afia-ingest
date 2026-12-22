@@ -20,7 +20,7 @@ class Settings:
     env: str = field(default_factory=lambda: os.environ.get("AFIA_ENV", "staging"))
     # Identifies us to public APIs (Open Food Facts, openFDA, etc. ask for this).
     contact: str = field(default_factory=lambda: os.environ.get(
-        "AFIA_CONTACT", "Afia Marketplace ingestion (contact: ops@afiaon.com)"))
+        "AFIA_CONTACT", "Afia Marketplace ingestion (contact: https://afiaon.com)"))
     worker_concurrency: int = field(default_factory=lambda: _int("WORKER_CONCURRENCY", 4))
     lease_seconds: int = field(default_factory=lambda: _int("JOB_LEASE_SECONDS", 300))
     # Optional credentials. Adapters that need a missing one stay disabled.

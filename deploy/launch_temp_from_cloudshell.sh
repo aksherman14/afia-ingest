@@ -2,6 +2,7 @@
 # Cloud Shell: launch the temporary x86 server on trial credit, grant it permission to create the free
 # ARM server and delete itself, copy Afia to it and start everything.
 set -uo pipefail
+# Set REPORT_EMAIL before running to receive reports by email.
 T="$OCI_TENANCY"
 EX=$(oci compute instance list -c "$T" --query 'data[?"display-name"==`afia-temp` && "lifecycle-state"!=`TERMINATED` && "lifecycle-state"!=`TERMINATING`] | [0].id' --raw-output 2>/dev/null | grep ocid1)
 VCN=$(oci network vcn list -c "$T" --display-name afia-vcn --query 'data[0].id' --raw-output)
@@ -42,5 +43,5 @@ scp "${S[@]}" ~/.ssh/afia_deploy ubuntu@"$IP":/tmp/afia_deploy &&
 ssh "${S[@]}" ubuntu@"$IP" "sudo install -m600 -D /tmp/afia_deploy /root/.ssh/afia_deploy && rm /tmp/afia_deploy &&
   sudo apt-get install -y -qq git >/dev/null; export GIT_SSH_COMMAND='ssh -i /root/.ssh/afia_deploy -o StrictHostKeyChecking=accept-new';
   if [ -d /opt/afia-ingest/.git ]; then sudo -E git -C /opt/afia-ingest pull -q; else sudo -E git clone -q git@github.com:aksherman14/afia-ingest.git /opt/afia-ingest; fi &&
-  cd /opt/afia-ingest && sudo REPORT_EMAIL=shermanov.cloud@gmail.com bash deploy/setup_temp_server.sh 2>&1 | tail -40"
+  cd /opt/afia-ingest && sudo REPORT_EMAIL='${REPORT_EMAIL:-}' bash deploy/setup_temp_server.sh 2>&1 | tail -40"
 echo "== DONE"
