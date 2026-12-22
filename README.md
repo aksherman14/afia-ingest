@@ -18,6 +18,19 @@ flowchart LR
     R --> E
 ```
 
+## Where AI fits
+
+The workers below are autonomous agents in the operational sense: each one owns a job, runs on a schedule and recovers by itself. Most are deterministic code. A language model (Claude, through the Anthropic API) is used only where structured sources run out.
+
+| AI job | What it does | Guardrail |
+|---|---|---|
+| Page extraction | Reads ingredients and materials from brand pages | The text must appear word for word on the page, and the barcode must match |
+| Label photo reading | Transcribes ingredient labels from images | Always goes to a human reviewer |
+| Brand statements | Reads brand FAQ pages about ingredient sources | Checked word for word against the page |
+
+- **Prompt-injection defense:** page content is treated as untrusted data, and output must be strict JSON.
+- **Cost control:** a daily budget caps model spend across all workers, and every call is logged.
+
 **Principles**
 
 - **Evidence only.** Agents never issue halal rulings, health scores, medical advice, book ratings or recommended ages. Reviewer decisions are imported as attributed records.
@@ -26,7 +39,7 @@ flowchart LR
 
 Scanner code, APIs, UI and customer-facing logic live elsewhere.
 
-**Contents:** [Layout](#layout) · [Agents](#agents-job-types) · [Four schools](#four-schools) · [Reliability](#reliability) · [Deploy](#deploy) · [Run](#run) · [How it runs](#how-it-runs) · [Source status](#source-status)
+**Contents:** [Where AI fits](#where-ai-fits) · [Layout](#layout) · [Agents](#agents-job-types) · [Four schools](#four-schools) · [Reliability](#reliability) · [Deploy](#deploy) · [Run](#run) · [How it runs](#how-it-runs) · [Source status](#source-status)
 
 ## Layout
 
