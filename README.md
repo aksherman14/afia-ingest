@@ -1,13 +1,32 @@
-# Afia product research & ingestion
+![Afia Ingest](.github/assets/banner.webp)
 
-Continuously running background workers that find product information, verify
-exactly which product, edition, formulation, package, farm or lot it belongs to,
-and store it in Postgres with its evidence. The scanner reads from this database.
-Scanner code, APIs, UI and customer-facing logic are out of scope.
+# Afia Ingest
 
-Agents store evidence only. They never issue halal rulings, additive or health
-scores, medical advice, book ratings or recommended ages. Afia reviewer decisions
-are imported, attributed records.
+![Python](https://img.shields.io/badge/Python-2E3B2A?logo=python&logoColor=white) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-2E3B2A?logo=postgresql&logoColor=white) ![Docker](https://img.shields.io/badge/Docker-2E3B2A?logo=docker&logoColor=white)
+
+Background workers that research consumer products for [Afia](https://afiaon.com). They find product information, verify exactly which product, edition, formulation, package or lot it belongs to, and store it in Postgres with its evidence. Afia's product scanner reads from this database.
+
+```mermaid
+flowchart LR
+    A[Recall notices<br/>FDA · USDA · CPSC] --> Q
+    B[Product catalogs<br/>food · beauty · books] --> Q
+    C[Labels and brand pages] --> Q
+    Q[(Postgres<br/>job queue)] --> W[Workers]
+    W --> E[(Evidence ledger)]
+    E --> V[Read views] --> S[Scanner]
+    E --> R[Review queue]
+    R --> E
+```
+
+**Principles**
+
+- **Evidence only.** Agents never issue halal rulings, health scores, medical advice, book ratings or recommended ages. Reviewer decisions are imported as attributed records.
+- **Exact identity.** Products are created only from an exact identifier. Similar names never merge.
+- **Nothing is overwritten.** A changed label creates a new version, and disagreeing sources are both kept and flagged.
+
+Scanner code, APIs, UI and customer-facing logic live elsewhere.
+
+**Contents:** [Layout](#layout) · [Agents](#agents-job-types) · [Four schools](#four-schools) · [Reliability](#reliability) · [Deploy](#deploy) · [Run](#run) · [How it runs](#how-it-runs) · [Source status](#source-status)
 
 ## Layout
 
@@ -35,7 +54,7 @@ afia_ingest/
   animal.py                 pork / animal-origin / ethanol evidence for every product type (leather,
                             suede, bristles, fur, down, wool, lard soaps, gelatin, heparin, alcohol)
 fixtures/                   clearly marked test data (all names end in "(FIXTURE)")
-tests/                      64 tests
+tests/                      pytest suite
 ```
 
 ## Agents (job types)
