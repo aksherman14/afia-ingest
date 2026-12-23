@@ -53,7 +53,7 @@ The workers below are autonomous agents in the operational sense: each one owns 
 
 The shopper-facing scanner is a separate, private plugin. See [how it looks and works](docs/scanner.md), or [try it live](https://afiaon.com/halal-scanner/).
 
-**Contents:** [Where AI fits](#where-ai-fits) · [Maintenance agents](#the-agents-that-maintain-it) · [Accuracy tests](#accuracy-tests) · [MCP server](#ask-claude-about-a-product-mcp) · [Layout](#layout) · [Agents](#agents-job-types) · [Four schools](#four-schools) · [Reliability](#reliability) · [Deploy](#deploy) · [Run](#run) · [How it runs](#how-it-runs) · [Source status](#source-status)
+**Contents:** [Where AI fits](#where-ai-fits) · [Maintenance agents](#the-agents-that-maintain-it) · [Accuracy tests](#accuracy-tests) · [MCP server](#ask-claude-about-a-product-mcp) · [Layout](#layout) · [Worker agents](#the-15-worker-agents) · [Four schools](#four-schools) · [Reliability](#reliability) · [Deploy](#deploy) · [Run](#run) · [How it runs](#how-it-runs) · [Source status](#source-status)
 
 ## The agents that maintain it
 
@@ -134,7 +134,9 @@ fixtures/                   clearly marked test data (all names end in "(FIXTURE
 tests/                      pytest suite
 ```
 
-## Agents (job types)
+## The 15 worker agents
+
+Together they run 47 kinds of job.
 
 | Agent | What it does | How often |
 |---|---|---|
