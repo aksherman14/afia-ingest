@@ -6,6 +6,17 @@
 
 The continuous product finder behind the [AFIA Halal Ingredient Scanner](docs/scanner.md). Its workers never wait for a shopper to ask: they keep searching for products, find their ingredients and recalls, verify exactly which product, edition, formulation, package or lot it belongs to, and store it in Postgres with its evidence. Afia's product scanner reads from this database.
 
+## At a glance
+
+| | |
+|---|---|
+| **The problem** | Shoppers can't tell from a label where an ingredient comes from. |
+| **What this does** | Collects products, ingredients, recalls and halal certificates, and stores each fact with its source. |
+| **The team** | 15 workers that collect and read, 4 agents that maintain the system |
+| **What keeps it safe** | Rules run first, and Claude reads only what they can't. Unclear records go to a person. |
+| **Who decides** | A human reviewer. No agent gives a halal ruling. |
+| **Proof** | [Published accuracy tests](#accuracy-tests), with the misses listed |
+
 ![Agents in three groups: collect, understand and maintain](.github/assets/agents.webp)
 
 ## The production run
