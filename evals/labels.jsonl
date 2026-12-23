@@ -1,0 +1,60 @@
+{"id": "L01", "text": "Gelatin (pork)", "species": "porcine", "animal_derived": true, "ethanol": false}
+{"id": "L02", "text": "Beef gelatin", "species": "bovine", "animal_derived": true, "ethanol": false}
+{"id": "L03", "text": "Gelatin", "species": null, "animal_derived": true, "ethanol": false}
+{"id": "L04", "text": "Fish gelatin", "species": "fish", "animal_derived": true, "ethanol": false}
+{"id": "L05", "text": "Lard", "species": "porcine", "animal_derived": true, "ethanol": false}
+{"id": "L06", "text": "Sodium lardate", "species": "porcine", "animal_derived": true, "ethanol": false}
+{"id": "L07", "text": "Turkey bacon", "species": null, "animal_derived": null, "ethanol": false}
+{"id": "L08", "text": "Imitation bacon bits", "species": null, "animal_derived": null, "ethanol": false}
+{"id": "L09", "text": "Natural bacon flavor", "species": null, "animal_derived": null, "ethanol": false}
+{"id": "L10", "text": "Smoked ham", "species": "porcine", "animal_derived": true, "ethanol": false}
+{"id": "L11", "text": "Carmine", "species": "insect", "animal_derived": true, "ethanol": false}
+{"id": "L12", "text": "Confectioner's glaze", "species": "insect", "animal_derived": true, "ethanol": false}
+{"id": "L13", "text": "Beeswax", "species": "insect", "animal_derived": true, "ethanol": false}
+{"id": "L14", "text": "Lanolin", "species": "ovine", "animal_derived": true, "ethanol": false}
+{"id": "L15", "text": "Whey powder", "species": null, "animal_derived": true, "ethanol": false}
+{"id": "L16", "text": "Rennet", "species": null, "animal_derived": true, "ethanol": false}
+{"id": "L17", "text": "Microbial rennet", "species": null, "animal_derived": false, "ethanol": false}
+{"id": "L18", "text": "Vegetable rennet", "species": null, "animal_derived": false, "ethanol": false}
+{"id": "L19", "text": "Cocoa butter", "species": null, "animal_derived": null, "ethanol": false}
+{"id": "L20", "text": "Peanut butter", "species": null, "animal_derived": null, "ethanol": false}
+{"id": "L21", "text": "Coconut milk", "species": null, "animal_derived": null, "ethanol": false}
+{"id": "L22", "text": "Oat milk", "species": null, "animal_derived": null, "ethanol": false}
+{"id": "L23", "text": "Almond milk", "species": null, "animal_derived": null, "ethanol": false}
+{"id": "L24", "text": "Vegetable broth", "species": null, "animal_derived": null, "ethanol": false}
+{"id": "L25", "text": "Chicken broth", "species": "poultry", "animal_derived": true, "ethanol": false}
+{"id": "L26", "text": "Marine collagen", "species": "fish", "animal_derived": true, "ethanol": false}
+{"id": "L27", "text": "Horseradish", "species": null, "animal_derived": null, "ethanol": false}
+{"id": "L28", "text": "Hamburger bun", "species": null, "animal_derived": null, "ethanol": false}
+{"id": "L29", "text": "Graham flour", "species": null, "animal_derived": null, "ethanol": false}
+{"id": "L30", "text": "Pigment yellow 42", "species": null, "animal_derived": null, "ethanol": false}
+{"id": "L31", "text": "Alcohol denat.", "species": null, "animal_derived": null, "ethanol": true}
+{"id": "L32", "text": "Cetearyl alcohol", "species": null, "animal_derived": null, "ethanol": false}
+{"id": "L33", "text": "Benzyl alcohol", "species": null, "animal_derived": null, "ethanol": false}
+{"id": "L34", "text": "SD alcohol 40-B", "species": null, "animal_derived": null, "ethanol": true}
+{"id": "L35", "text": "White wine vinegar", "species": null, "animal_derived": null, "ethanol": false}
+{"id": "L36", "text": "Red wine", "species": null, "animal_derived": null, "ethanol": true}
+{"id": "L37", "text": "Beer batter mix (contains beer)", "species": null, "animal_derived": null, "ethanol": true}
+{"id": "L38", "text": "Ginger ale flavor", "species": null, "animal_derived": null, "ethanol": false}
+{"id": "L39", "text": "Root beer flavor", "species": null, "animal_derived": null, "ethanol": false}
+{"id": "L40", "text": "Vanilla extract (water, alcohol, vanilla beans)", "species": null, "animal_derived": null, "ethanol": true}
+{"id": "L41", "text": "Alcohol-free mouthwash base", "species": null, "animal_derived": null, "ethanol": false}
+{"id": "L42", "text": "Sugar alcohol", "species": null, "animal_derived": null, "ethanol": false}
+{"id": "L43", "text": "Genuine leather", "species": null, "animal_derived": true, "ethanol": false}
+{"id": "L44", "text": "Pig suede lining", "species": "porcine", "animal_derived": true, "ethanol": false}
+{"id": "L45", "text": "PU leather upper", "species": null, "animal_derived": false, "ethanol": false}
+{"id": "L46", "text": "Vegan leather strap", "species": null, "animal_derived": false, "ethanol": false}
+{"id": "L47", "text": "Boar bristles", "species": "porcine", "animal_derived": true, "ethanol": false}
+{"id": "L48", "text": "Nylon bristles", "species": null, "animal_derived": false, "ethanol": false}
+{"id": "L49", "text": "Goose down fill", "species": "avian", "animal_derived": true, "ethanol": false}
+{"id": "L50", "text": "Merino wool", "species": "other_mammal_fiber", "animal_derived": true, "ethanol": false}
+{"id": "L51", "text": "Cowhide", "species": "bovine", "animal_derived": true, "ethanol": false}
+{"id": "L52", "text": "Faux fur trim", "species": null, "animal_derived": false, "ethanol": false}
+{"id": "L53", "text": "Heparin sodium (derived from porcine intestinal mucosa)", "species": "porcine", "animal_derived": true, "ethanol": false}
+{"id": "L54", "text": "Human albumin", "species": "human", "animal_derived": true, "ethanol": false}
+{"id": "L55", "text": "Shrimp paste", "species": "shellfish", "animal_derived": true, "ethanol": false}
+{"id": "L56", "text": "Anchovy extract", "species": "fish", "animal_derived": true, "ethanol": false}
+{"id": "L57", "text": "Donkey-hide gelatin", "species": "donkey", "animal_derived": true, "ethanol": false}
+{"id": "L58", "text": "Silk protein", "species": "insect", "animal_derived": true, "ethanol": false}
+{"id": "L59", "text": "Corn silk extract", "species": null, "animal_derived": null, "ethanol": false}
+{"id": "L60", "text": "Mare's milk", "species": "equine", "animal_derived": true, "ethanol": false}

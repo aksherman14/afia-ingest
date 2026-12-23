@@ -2,7 +2,7 @@
 
 # Afia Ingest
 
-![Python](https://img.shields.io/badge/Python-2E3B2A?logo=python&logoColor=white) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-2E3B2A?logo=postgresql&logoColor=white) ![Docker](https://img.shields.io/badge/Docker-2E3B2A?logo=docker&logoColor=white)
+[![tests](https://github.com/aksherman14/afia-ingest/actions/workflows/tests.yml/badge.svg)](https://github.com/aksherman14/afia-ingest/actions/workflows/tests.yml) ![MCP](https://img.shields.io/badge/MCP-server-2E3B2A) ![Python](https://img.shields.io/badge/Python-2E3B2A?logo=python&logoColor=white) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-2E3B2A?logo=postgresql&logoColor=white) ![Docker](https://img.shields.io/badge/Docker-2E3B2A?logo=docker&logoColor=white)
 
 Background workers that research consumer products for [Afia](https://afiaon.com). They find product information, verify exactly which product, edition, formulation, package or lot it belongs to, and store it in Postgres with its evidence. Afia's product scanner reads from this database.
 
@@ -39,7 +39,30 @@ The workers below are autonomous agents in the operational sense: each one owns 
 
 Scanner code, APIs, UI and customer-facing logic live elsewhere.
 
-**Contents:** [Where AI fits](#where-ai-fits) · [Layout](#layout) · [Agents](#agents-job-types) · [Four schools](#four-schools) · [Reliability](#reliability) · [Deploy](#deploy) · [Run](#run) · [How it runs](#how-it-runs) · [Source status](#source-status)
+**Contents:** [Where AI fits](#where-ai-fits) · [Accuracy tests](#accuracy-tests) · [MCP server](#ask-claude-about-a-product-mcp) · [Layout](#layout) · [Agents](#agents-job-types) · [Four schools](#four-schools) · [Reliability](#reliability) · [Deploy](#deploy) · [Run](#run) · [How it runs](#how-it-runs) · [Source status](#source-status)
+
+## Accuracy tests
+
+A labeled set of 60 label phrases and 24 invented product pages measures what the pipeline gets right and what slips past its guards. The rules find pork every time it is stated (7 of 7) and get 14 of 24 deliberately hard pages right. Five of the others leave a gap open, and five return text that is not the label. The same page set can score Claude, with cost per page. Method, results and known weak spots: [`evals/`](evals/README.md).
+
+## Ask Claude about a product (MCP)
+
+A small [MCP](https://modelcontextprotocol.io) server lets Claude read the evidence database.
+
+| Tool | Answers |
+|---|---|
+| `lookup_product` | What is this barcode, ISBN, NDC or PLU, and what does its label say? |
+| `halal_evidence` | Which ingredient origins are stated, which concerns and certificates are on file, and what is unknown? |
+| `product_recalls` | Which official recalls name it, and for which lots? |
+| `search_products` | Which products match this name? |
+
+- **It cannot write.** Every session is opened read-only, and it is meant to run with the read-only login from `deploy/readonly.sql`.
+- **It gives no ruling.** Answers carry evidence and unknowns, and every evidence reply says so.
+
+```bash
+pip install -r requirements.txt -r requirements-mcp.txt
+claude mcp add afia -e PYTHONPATH="$PWD" -e DATABASE_URL=postgresql://scanner_ro:PASSWORD@localhost/afia -- python -m afia_ingest.mcp_server
+```
 
 ## Layout
 
@@ -147,6 +170,7 @@ python -m afia_ingest schedule && python -m afia_ingest drain --fixtures
 python -m afia_ingest import oid-csv fixtures/oid.csv
 
 # Tests (use a separate *_test database; the suite resets its schema)
+pip install -r requirements-mcp.txt
 TEST_DATABASE_URL=postgresql://afia:afia@localhost:5432/afia_test pytest -q
 ```
 
