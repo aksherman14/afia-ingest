@@ -6,17 +6,31 @@
 
 Background workers that research consumer products for [Afia](https://afiaon.com). They find product information, verify exactly which product, edition, formulation, package or lot it belongs to, and store it in Postgres with its evidence. Afia's product scanner reads from this database.
 
+![Agents in three groups: collect, understand and maintain](.github/assets/agents.webp)
+
+## The production run
+
+Workers run day and night. Every fact passes an identity check and a source check before it is stored.
+
 ```mermaid
-flowchart LR
-    A[Recall notices<br/>FDA · USDA · CPSC] --> Q
-    B[Product catalogs<br/>food · beauty · books] --> Q
-    C[Labels and brand pages] --> Q
-    Q[(Postgres<br/>job queue)] --> W[Workers]
-    W --> E[(Evidence ledger)]
-    E --> V[Read views] --> S[Scanner]
-    E --> R[Review queue]
-    R --> E
+flowchart TD
+    S[Scheduler] --> Q[(Job queue)]
+    Q --> C[Collectors<br/>recalls, catalogs, certificates]
+    C --> I{{Exact barcode,<br/>ISBN or NDC?}}
+    I -->|no| RV[Human review]
+    I -->|yes| E[(Evidence ledger)]
+    E --> R[Label reader]
+    R --> V{{Text on the page and<br/>barcode matches?}}
+    V -->|no| RV
+    V -->|yes| E
+    E --> A[Concern scanner and<br/>four-school assessor]
+    E --> G[Gap researcher]
+    G -->|try the next source| Q
+    A --> O[Scanner, reports,<br/>MCP server]
+    RV --> E
 ```
+
+[Both workflows, step by step, with failures and recovery](docs/workflow.md)
 
 ## Where AI fits
 
@@ -39,7 +53,34 @@ The workers below are autonomous agents in the operational sense: each one owns 
 
 The shopper-facing scanner is a separate, private plugin. See [how it looks and works](docs/scanner.md), or [try it live](https://afiaon.com/halal-scanner/).
 
-**Contents:** [Where AI fits](#where-ai-fits) · [Accuracy tests](#accuracy-tests) · [MCP server](#ask-claude-about-a-product-mcp) · [Layout](#layout) · [Agents](#agents-job-types) · [Four schools](#four-schools) · [Reliability](#reliability) · [Deploy](#deploy) · [Run](#run) · [How it runs](#how-it-runs) · [Source status](#source-status)
+**Contents:** [Where AI fits](#where-ai-fits) · [Maintenance agents](#the-agents-that-maintain-it) · [Accuracy tests](#accuracy-tests) · [MCP server](#ask-claude-about-a-product-mcp) · [Layout](#layout) · [Agents](#agents-job-types) · [Four schools](#four-schools) · [Reliability](#reliability) · [Deploy](#deploy) · [Run](#run) · [How it runs](#how-it-runs) · [Source status](#source-status)
+
+## The agents that maintain it
+
+These four run in Claude Code when asked. They were added on December 22, 2026.
+
+| Agent | Role | Not allowed to |
+|---|---|---|
+| [Source builder](.claude/agents/source-builder.md) | Adds or repairs a data source, test first | Go around a block, or guess a missing value |
+| [Evidence auditor](.claude/agents/evidence-auditor.md) | Looks for any fact stated more strongly than its proof | Change data, or judge what is halal |
+| [Eval runner](.claude/agents/eval-runner.md) | Shows whether a change made label reading better or worse | Edit an expected answer to match the output |
+| [Operations watcher](.claude/agents/operations-watcher.md) | Finds stale sources, stuck jobs and rising costs | Restart, requeue or delete anything |
+
+```mermaid
+flowchart TD
+    W[Operations watcher<br/>finds a problem] --> B[Source builder]
+    N[New source] --> B
+    B --> T{{Tests}}
+    T -->|fail| B
+    T -->|pass| P{{Label reading<br/>changed?}}
+    P -->|yes| V[Eval runner<br/>before and after]
+    P -->|no| U[Evidence auditor]
+    V --> U
+    U -->|problem| B
+    U -->|clean| O{{Owner merges}}
+    O --> D[Server updates]
+    D --> W
+```
 
 ## Accuracy tests
 
