@@ -37,7 +37,7 @@ The workers below are autonomous agents in the operational sense: each one owns 
 - **Exact identity.** Products are created only from an exact identifier. Similar names never merge.
 - **Nothing is overwritten.** A changed label creates a new version, and disagreeing sources are both kept and flagged.
 
-Scanner code, APIs, UI and customer-facing logic live elsewhere.
+The shopper-facing scanner is a separate, private plugin. See [how it looks and works](docs/scanner.md), or [try it live](https://afiaon.com/halal-scanner/).
 
 **Contents:** [Where AI fits](#where-ai-fits) · [Accuracy tests](#accuracy-tests) · [MCP server](#ask-claude-about-a-product-mcp) · [Layout](#layout) · [Agents](#agents-job-types) · [Four schools](#four-schools) · [Reliability](#reliability) · [Deploy](#deploy) · [Run](#run) · [How it runs](#how-it-runs) · [Source status](#source-status)
 
