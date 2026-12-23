@@ -1,4 +1,4 @@
-# How Afia Ingest runs in production
+# How the AFIA Product Finder runs in production
 
 Two loops keep the data right: workers that collect evidence all day, and agents that maintain the system when something changes.
 
@@ -47,7 +47,7 @@ flowchart TD
 
 - Review unclear records and label photos.
 - Approve the four-school reference, as a scholar.
-- Merge a change. The server updates from `main`.
+- Merge a change, and update the server. A merge alone does not touch the running collectors.
 - Start the paid Claude accuracy run.
 
 ## Run it
@@ -71,6 +71,6 @@ flowchart TD
     V --> U
     U -->|problem| B
     U -->|clean| O{{Owner merges}}
-    O --> D[Server updates]
+    O --> D[Owner updates<br/>the server]
     D --> W
 ```

@@ -1,10 +1,10 @@
-![Afia Ingest](.github/assets/banner.webp)
+![AFIA Product Finder](.github/assets/banner.webp)
 
-# Afia Ingest
+# AFIA Product Finder
 
 [![tests](https://github.com/aksherman14/afia-ingest/actions/workflows/tests.yml/badge.svg)](https://github.com/aksherman14/afia-ingest/actions/workflows/tests.yml) ![MCP](https://img.shields.io/badge/MCP-server-2E3B2A) ![Python](https://img.shields.io/badge/Python-2E3B2A?logo=python&logoColor=white) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-2E3B2A?logo=postgresql&logoColor=white) ![Docker](https://img.shields.io/badge/Docker-2E3B2A?logo=docker&logoColor=white)
 
-Background workers that research consumer products for [Afia](https://afiaon.com). They find product information, verify exactly which product, edition, formulation, package or lot it belongs to, and store it in Postgres with its evidence. Afia's product scanner reads from this database.
+The continuous product finder behind the [AFIA Halal Ingredient Scanner](docs/scanner.md). Its workers never wait for a shopper to ask: they keep searching for products, find their ingredients and recalls, verify exactly which product, edition, formulation, package or lot it belongs to, and store it in Postgres with its evidence. Afia's product scanner reads from this database.
 
 ![Agents in three groups: collect, understand and maintain](.github/assets/agents.webp)
 
@@ -78,7 +78,7 @@ flowchart TD
     V --> U
     U -->|problem| B
     U -->|clean| O{{Owner merges}}
-    O --> D[Server updates]
+    O --> D[Owner updates<br/>the server]
     D --> W
 ```
 
